@@ -1,6 +1,6 @@
 # 网页游戏 SDK 接入指南
 
-适用版本 0.1.2。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
+适用版本 0.1.3。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
 
 ## 本地体验
 
@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.2.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.3.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -56,6 +56,8 @@ sdk.start();
 ### 社群 PK 房间信息
 
 社群 PK 页面链接示例为 `https://game.example.com/index.html?chat_room_id=G_123456&group_id=0&game_id=31`。SDK 支持开局卡片的 `chat_room_id` 和既有链接的 `id`，并以 `chat_room_id` 写入 HTTP 表单。链接中的 `game_id` 同时用作 SDK 的游戏 ID。群 ID `0` 表示外部场次。
+
+只提供社群 PK 的游戏可以在初始化时传入 `requireCommunityRoom: true`。缺少房间参数、参数无效或大厅配置加载失败时，SDK 仍显示大厅，并弹出「服务器连接失败」。查房或 WIM 连接失败也使用这个弹窗，可以点「查看日志」定位失败环节。大厅日志会隐藏登录凭证。
 
 SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Bearer JWT，向 `/games/room/info` 发送表单 POST 请求。表单携带 `group_id`、`game_id` 和 `chat_room_id`。API 默认使用网页同源地址。跨域 API 可在 `sdk.config.json` 中设置 `"roomApiBaseUrl": "https://api.example.com"`，指向部署环境的实际 API 主机，服务端需允许游戏网页来源和 `Authorization` 请求头。社群 PK 模式可独立运行，此时初始化可省略 `transport`。
 

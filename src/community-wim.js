@@ -22,12 +22,14 @@ export function createCommunityWimClient({
   let status = "idle";
   let joined = false;
   let released = false;
+  let joinTimer;
 
-  function setStatus(next) {
+  function setStatus(next, error) {
     if (status === next) return;
     status = next;
+    if (next !== "connecting") clearTimeout(joinTimer);
     log?.write("WIM 连接状态", { status: next, room_id: roomId });
-    onStatus?.(next);
+    onStatus?.(next, error);
   }
 
   function sendRaw(current, message) {
@@ -54,15 +56,13 @@ export function createCommunityWimClient({
     const { type, payload } = envelope ?? {};
     if (type === "connection.ready") {
       if (payload?.user_id !== undefined && playerId && !sameDecimalId(payload.user_id, playerId)) {
-        onError?.(new Error("WIM 连接用户与当前玩家不匹配。"));
-        disconnect();
+        closeSocket(new Error("WIM 连接用户与当前玩家不匹配。"));
         return;
       }
       try {
         sendRaw(current, { type: "room.join", payload: { room_id: roomId } });
       } catch (error) {
-        onError?.(error);
-        disconnect();
+        closeSocket(error);
       }
       return;
     }
@@ -83,15 +83,7 @@ export function createCommunityWimClient({
     if (type === "room.released") {
       if (payload?.room_id !== roomId) return;
       released = true;
-      joined = false;
-      const active = socket;
-      socket = undefined;
-      try {
-        active?.close();
-      } catch {
-        // Ignore close errors after release.
-      }
-      setStatus("closed");
+      closeSocket();
       onReleased?.();
       return;
     }
@@ -126,47 +118,49 @@ export function createCommunityWimClient({
     try {
       current = new WebSocketImpl(connectUrl.href);
     } catch (error) {
-      setStatus("closed");
-      onError?.(error);
+      setStatus("closed", error);
       return false;
     }
     socket = current;
     joined = false;
+    joinTimer = setTimeout(() => closeSocket(new Error("WIM 加入聊天室超时。")), 10000);
 
     current.addEventListener("message", ({ data }) => handleMessage(current, data));
     current.addEventListener("error", () => {
-      if (socket === current) onError?.(new Error("WIM WebSocket 连接错误"));
+      if (socket === current) closeSocket(new Error("WIM WebSocket 连接错误。"));
     });
-    current.addEventListener("close", () => {
+    current.addEventListener("close", ({ code }) => {
       if (socket !== current) return;
       socket = undefined;
       joined = false;
-      setStatus("closed");
+      const detail = Number.isInteger(code) ? `（关闭码 ${code}）` : "";
+      setStatus("closed", new Error(`WIM WebSocket 连接已断开${detail}。`));
     });
     return true;
   }
 
   function disconnect() {
     const current = socket;
-    if (!current) {
-      if (status !== "closed") setStatus("closed");
-      return;
-    }
-    if (joined && !released && current.readyState === WebSocketImpl.OPEN) {
+    if (joined && !released && current?.readyState === WebSocketImpl.OPEN) {
       try {
         sendRaw(current, { type: "room.leave", payload: { room_id: roomId } });
       } catch {
         // Best-effort leave before closing socket.
       }
     }
+    closeSocket();
+  }
+
+  function closeSocket(error) {
+    const current = socket;
     socket = undefined;
     joined = false;
     try {
-      current.close();
+      current?.close();
     } catch {
       // Ignore close failures on teardown.
     }
-    setStatus("closed");
+    setStatus("closed", error);
   }
 
   return {

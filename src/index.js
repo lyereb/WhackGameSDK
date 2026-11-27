@@ -13,23 +13,39 @@ function requireRoot(root) {
   }
 }
 
-export function createGameSdk({
+export function createGameSdk(options) {
+  return buildGameSdk(options);
+}
+
+function buildGameSdk({
   root, gameId, game, transport, title = "游戏大厅", lobby = {}, settlement = {}, appBridge, onAppUser, onGuestRequired,
-  roomApiBaseUrl, roomWsUrl, onMessage, onError,
-}) {
+  roomApiBaseUrl, roomWsUrl, requireCommunityRoom = false, onMessage, onError,
+}, startupError) {
   requireRoot(root);
-  const room = readCommunityRoom(root.ownerDocument.URL, roomApiBaseUrl);
-  const resolvedRoomWsUrl = room && roomWsUrl !== undefined
-    ? resolveCommunityWsUrl(room, roomWsUrl, root.ownerDocument.URL)
-    : undefined;
+  let room;
+  let resolvedRoomWsUrl;
+  if (!startupError) {
+    try {
+      room = readCommunityRoom(root.ownerDocument.URL, roomApiBaseUrl);
+      if (requireCommunityRoom && !room) {
+        throw new TypeError("房间链接缺少 group_id、game_id 和 chat_room_id（或 id）。");
+      }
+      if (room && roomWsUrl !== undefined) {
+        resolvedRoomWsUrl = resolveCommunityWsUrl(room, roomWsUrl, root.ownerDocument.URL);
+      }
+    } catch (error) {
+      if (!requireCommunityRoom) throw error;
+      startupError = { operation: "房间链接或聊天室配置", error };
+    }
+  }
   gameId = room?.gameId ?? gameId;
-  if (typeof gameId !== "string" || !gameId.trim()) {
+  if (!startupError && (typeof gameId !== "string" || !gameId.trim())) {
     throw new TypeError("gameId must be a non-empty string");
   }
   if (typeof game?.start !== "function" || typeof game.stop !== "function") {
     throw new TypeError("game must implement start and stop");
   }
-  if ((!room || transport !== undefined) &&
+  if (!startupError && (!room || transport !== undefined) &&
       ["connect", "send", "disconnect"].some((name) => typeof transport?.[name] !== "function")) {
     throw new TypeError("transport must implement connect, send and disconnect");
   }
@@ -72,54 +88,71 @@ export function createGameSdk({
   }
   const trafficLog = createTrafficLog();
   return createSession({
-    gameId, game, transport, lobby, settlement, onAppUser, onGuestRequired, onMessage, onError, room, trafficLog,
+    gameId, game, transport, lobby, settlement, onAppUser, onGuestRequired, onMessage, onError, room, trafficLog, startupError,
     roomWsUrl: resolvedRoomWsUrl,
-    explicitRoomWsUrl: roomWsUrl !== undefined,
     appUser: createAppUserReader(root.ownerDocument, appBridge, Boolean(room)),
-    view: createView(root, title, { ...lobby, communityRoom: Boolean(room) }, Boolean(transport), trafficLog),
+    view: createView(root, title, { ...lobby, communityRoom: Boolean(room) || requireCommunityRoom }, Boolean(transport), trafficLog),
   });
 }
 
-export async function createGameSdkFromConfig({ root, configUrl = "./sdk.config.json", lobby, ...options }) {
+async function readSdkConfig(root, configUrl) {
   requireRoot(root);
   if (typeof configUrl !== "string" || !configUrl.trim()) {
     throw new TypeError("configUrl must be a non-empty string");
   }
   const url = new URL(configUrl, root.ownerDocument.baseURI);
-  const response = await fetch(url, { cache: "no-cache" });
-  if (!response.ok) throw new Error(`Could not load SDK configuration at ${url.href} (HTTP ${response.status})`);
-
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(new Error("读取大厅配置超时。")), 10000);
+  let response;
   let config;
   try {
-    config = await response.json();
-  } catch (error) {
-    throw new Error(`Invalid SDK configuration JSON at ${url.href}`, { cause: error });
+    response = await fetch(url, { cache: "no-cache", signal: request.signal });
+    if (!response.ok) throw new Error(`Could not load SDK configuration (HTTP ${response.status})`);
+    try {
+      config = await response.json();
+    } catch (error) {
+      if (request.signal.aborted) throw error;
+      throw new Error("Invalid SDK configuration JSON", { cause: error });
+    }
+  } finally {
+    clearTimeout(timeout);
   }
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw new TypeError("SDK configuration must be a JSON object");
   }
-  const { gameId, title, roomApiBaseUrl, roomWsUrl, lobby: lobbyConfig = {} } = config;
+  const { title, lobby: lobbyConfig = {} } = config;
   if (title !== undefined && typeof title !== "string") {
     throw new TypeError("Configuration title must be a string");
   }
   if (!lobbyConfig || typeof lobbyConfig !== "object" || Array.isArray(lobbyConfig)) {
     throw new TypeError("Configuration lobby must be an object");
   }
-  const { mode, rules, iconUrl } = lobbyConfig;
-  return createGameSdk({
-    ...options,
-    root,
-    gameId,
-    title,
-    roomApiBaseUrl: options.roomApiBaseUrl ?? roomApiBaseUrl,
-    roomWsUrl: options.roomWsUrl ?? roomWsUrl,
-    lobby: {
-      mode,
-      rules,
-      iconUrl: typeof iconUrl === "string" && iconUrl ? new URL(iconUrl, response.url || url).href : iconUrl,
-      onAction: lobby?.onAction,
-      onMinimize: lobby?.onMinimize,
-      onExit: lobby?.onExit,
-    },
-  });
+  return { config, lobbyConfig, baseUrl: response.url || url };
+}
+
+export async function createGameSdkFromConfig({ root, configUrl = "./sdk.config.json", lobby, ...options }) {
+  try {
+    const { config: { gameId, title, roomApiBaseUrl, roomWsUrl }, lobbyConfig, baseUrl } =
+      await readSdkConfig(root, configUrl);
+    const { mode, rules, iconUrl } = lobbyConfig;
+    return createGameSdk({
+      ...options,
+      root,
+      gameId,
+      title: title ?? options.title,
+      roomApiBaseUrl: options.roomApiBaseUrl ?? roomApiBaseUrl,
+      roomWsUrl: options.roomWsUrl ?? roomWsUrl,
+      lobby: {
+        mode,
+        rules,
+        iconUrl: typeof iconUrl === "string" && iconUrl ? new URL(iconUrl, baseUrl).href : iconUrl,
+        onAction: lobby?.onAction,
+        onMinimize: lobby?.onMinimize,
+        onExit: lobby?.onExit,
+      },
+    });
+  } catch (error) {
+    if (!options.requireCommunityRoom) throw error;
+    return buildGameSdk({ ...options, root, lobby }, { operation: "读取大厅配置", error });
+  }
 }

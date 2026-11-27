@@ -1,5 +1,7 @@
 const maxId = 9_223_372_036_854_775_807n;
 
+export class RoomConnectionError extends Error {}
+
 function decimalId(value) {
   const text = Number.isSafeInteger(value) ? String(value) : value;
   if (typeof text !== "string" || !/^(0|[1-9]\d{0,18})$/.test(text) || BigInt(text) > maxId) return null;
@@ -16,8 +18,12 @@ export function readCommunityRoom(pageUrl, apiBaseUrl) {
   const groupId = decimalId(params.get("group_id"));
   const gameId = decimalId(params.get("game_id"));
   const chatRoomId = (params.get("id") ?? params.get("chat_room_id"))?.trim();
-  if (groupId === null || !gameId || gameId === "0" || !chatRoomId) {
-    throw new TypeError("Community PK URL requires group_id, game_id and chat_room_id (or id)");
+  const invalid = [];
+  if (groupId === null) invalid.push("group_id");
+  if (!gameId || gameId === "0") invalid.push("game_id");
+  if (!chatRoomId) invalid.push("chat_room_id");
+  if (invalid.length) {
+    throw new TypeError(`Community PK URL requires group_id, game_id and chat_room_id (or id). 缺少或无效字段：${invalid.join("、")}`);
   }
   if (apiBaseUrl !== undefined && (typeof apiBaseUrl !== "string" || !apiBaseUrl.trim())) {
     throw new TypeError("roomApiBaseUrl must be a non-empty URL");
@@ -40,7 +46,7 @@ function apiMessage(result, fallback) {
 async function postCommunityApi(room, path, authToken, params, signal, log, labels) {
   if (!authToken) throw new Error("缺少游戏登录凭证，请从 App 重新进入。");
   const endpoint = path === "/games/room/info" ? room.endpoint : new URL(path, room.endpoint);
-  log?.write(`HTTP 发送 POST ${path}`, params);
+  log?.write(`HTTP 发送 POST ${path}`, { ...params, endpoint: endpoint.origin + endpoint.pathname });
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
@@ -51,6 +57,9 @@ async function postCommunityApi(room, path, authToken, params, signal, log, labe
     signal,
     redirect: "error",
     cache: "no-store",
+  }).catch(error => {
+    if (signal?.aborted) throw error;
+    throw new RoomConnectionError(`${labels.httpError}。 ${error?.message ?? ""}`.trim(), { cause: error });
   });
   let result;
   try {
@@ -60,10 +69,11 @@ async function postCommunityApi(room, path, authToken, params, signal, log, labe
   }
   if (!response.ok) {
     log?.write("HTTP 响应", result === undefined ? { status: response.status } : { status: response.status, body: result });
+    const RequestError = response.status >= 500 ? RoomConnectionError : Error;
     if (labels.useServerMsg && typeof result?.msg === "string" && result.msg.trim()) {
-      throw new Error(result.msg.trim());
+      throw new RequestError(result.msg.trim());
     }
-    throw new Error(`${labels.httpError}（HTTP ${response.status}）。`);
+    throw new RequestError(`${labels.httpError}（HTTP ${response.status}）。`);
   }
   if (result === undefined) {
     log?.write("HTTP 响应", { status: response.status, error: "响应格式无效" });

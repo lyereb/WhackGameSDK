@@ -35,6 +35,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
   let settlementView;
   let iconUrl = lobbyOptions.iconUrl;
   const lobby = createDuelLobby(element, title, lobbyOptions, (action) => actions.lobbyAction(action), trafficLog);
+  shell.append(...lobby.dialogs);
 
   return {
     mount(nextActions) {
@@ -42,11 +43,11 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
       retry.addEventListener("click", actions.reconnect);
       root.append(shell);
     },
-    setConnection(state, canRetry = false) {
+    setConnection(state, canRetry = state === "closed") {
       header.hidden = false;
       status.textContent = connectionLabels[state];
       status.dataset.connection = state;
-      retry.hidden = state !== "closed" && !canRetry;
+      retry.hidden = !canRetry;
     },
     setError(message) {
       error.textContent = message;
@@ -66,6 +67,8 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     setLobbyBusy: lobby.setBusy,
     setLobbyError: lobby.setError,
     showLobbyStarted: lobby.showStarted,
+    showConnectionFailure: lobby.showConnectionFailure,
+    clearConnectionFailure: lobby.clearConnectionFailure,
     showGame() {
       const container = element("div", "whack-sdk-game");
       screen.dataset.screen = "playing";

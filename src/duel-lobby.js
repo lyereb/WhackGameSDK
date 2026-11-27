@@ -2,6 +2,8 @@ import { createGameIcon } from "./duel-brand.js";
 import { normalizeLobbyState } from "./duel-state.js";
 
 export function createDuelLobby(element, title, options, dispatch, trafficLog) {
+  const dialogs = [];
+  let openLog;
   function button(className, label, action) {
     const control = element("button", className, label);
     control.type = "button";
@@ -38,9 +40,10 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     clear.addEventListener("click", () => trafficLog.clear());
     dialog.append(header, log, clear);
     trafficLog.subscribe((value) => { log.textContent = value || "暂无通信记录"; });
-    logButton.addEventListener("click", () => dialog.showModal());
+    openLog = () => { if (!dialog.open) dialog.showModal(); };
+    logButton.addEventListener("click", openLog);
     toolbar.append(logButton);
-    lobby.append(dialog);
+    dialogs.push(dialog);
   }
   if (toolbar.childElementCount) lobby.prepend(toolbar);
 
@@ -117,22 +120,40 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   details.append(controls, matchStatus, error);
   layout.append(hero, lineup, details);
 
-  const startedDialog = element("dialog", "whack-duel-started-dialog");
-  startedDialog.setAttribute("aria-label", startedLabel);
+  const notice = element("dialog", "whack-duel-notice-dialog");
   const content = element("div", "whack-duel-started-content");
+  const noticeHeading = element("h2");
   const closeNotice = element("button", "whack-duel-cta whack-duel-started-close", "知道了");
+  const logNotice = element("button", "whack-duel-cta whack-duel-started-close", "查看日志");
+  logNotice.type = "button";
+  logNotice.addEventListener("click", () => {
+    notice.close();
+    openLog?.();
+  });
   closeNotice.type = "button";
-  closeNotice.addEventListener("click", () => startedDialog.close());
-  startedDialog.addEventListener("click", (event) => {
-    if (event.target !== startedDialog) return;
-    const { left, right, top, bottom } = startedDialog.getBoundingClientRect();
+  closeNotice.addEventListener("click", () => notice.close());
+  notice.addEventListener("click", (event) => {
+    if (event.target !== notice) return;
+    const { left, right, top, bottom } = notice.getBoundingClientRect();
     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
-      startedDialog.close();
+      notice.close();
     }
   });
-  content.append(element("h2", null, startedLabel), closeNotice);
-  startedDialog.append(content);
-  lobby.append(startedDialog);
+  content.append(noticeHeading, logNotice, closeNotice);
+  notice.append(content);
+  dialogs.push(notice);
+
+  function showNotice(kind, label) {
+    notice.dataset.notice = kind;
+    notice.setAttribute("aria-label", label);
+    noticeHeading.textContent = label;
+    logNotice.hidden = kind !== "connection" || !openLog;
+    if (notice.isConnected && !notice.open) notice.showModal();
+  }
+
+  function closeNoticeOfKind(kind) {
+    if (notice.open && notice.dataset.notice === kind) notice.close();
+  }
 
   function updateControls() {
     lobby.dataset.role = state.isHost ? "host" : "guest";
@@ -206,6 +227,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   renderPlayers();
   return {
     element: lobby,
+    dialogs,
     updateBranding({ title: nextTitle, iconUrl, rules: nextRules }) {
       if (nextTitle) heading.textContent = nextTitle;
       if (iconUrl) icon.src = iconUrl;
@@ -221,10 +243,16 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
       const label = state.inProgress ? startedLabel : "";
       if (matchStatus.textContent !== label) matchStatus.textContent = label;
       matchStatus.hidden = !state.inProgress;
-      if (!state.inProgress && startedDialog.open) startedDialog.close();
+      if (!state.inProgress) closeNoticeOfKind("started");
     },
     showStarted() {
-      if (startedDialog.isConnected && !startedDialog.open) startedDialog.showModal();
+      showNotice("started", startedLabel);
+    },
+    showConnectionFailure() {
+      showNotice("connection", "服务器连接失败");
+    },
+    clearConnectionFailure() {
+      closeNoticeOfKind("connection");
     },
     setBusy(value) {
       busy = value;
