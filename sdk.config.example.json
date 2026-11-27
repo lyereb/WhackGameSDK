@@ -1,0 +1,9 @@
+{
+  "version": "1.00",
+  "title": "巅峰对决",
+  "lobby": {
+    "mode": "duel",
+    "rules": "双方准备后开始对战。\n率先达成目标者获胜。",
+    "iconUrl": "./assets/game-icon.png"
+  }
+}

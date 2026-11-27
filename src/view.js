@@ -1,0 +1,86 @@
+import { createDuelLobby } from "./duel-lobby.js";
+import { createDuelSettlement } from "./duel-settlement.js";
+
+const connectionLabels = {
+  connecting: "正在连接服务器",
+  open: "已连接",
+  closed: "服务器连接已断开",
+};
+
+export function createView(root, title, lobbyOptions, showConnection = true, trafficLog) {
+  const document = root.ownerDocument;
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  const shell = element("section", "whack-sdk");
+  const header = element("header", "whack-sdk-header");
+  header.hidden = !showConnection;
+  const status = element("span", "whack-sdk-status");
+  status.setAttribute("role", "status");
+  const retry = element("button", "whack-sdk-button whack-sdk-button-secondary", "重新连接");
+  retry.type = "button";
+  retry.hidden = true;
+  header.append(status, retry);
+
+  const error = element("p", "whack-sdk-error");
+  error.setAttribute("role", "alert");
+  error.hidden = true;
+  const screen = element("div", "whack-sdk-screen");
+  shell.append(header, error, screen);
+  let actions;
+  let settlementView;
+  let iconUrl = lobbyOptions.iconUrl;
+  const lobby = createDuelLobby(element, title, lobbyOptions, (action) => actions.lobbyAction(action), trafficLog);
+
+  return {
+    mount(nextActions) {
+      actions = nextActions;
+      retry.addEventListener("click", actions.reconnect);
+      root.append(shell);
+    },
+    setConnection(state, canRetry = false) {
+      status.textContent = connectionLabels[state];
+      status.dataset.connection = state;
+      retry.hidden = state !== "closed" && !canRetry;
+    },
+    setError(message) {
+      error.textContent = message;
+      error.hidden = !message;
+    },
+    showLobby() {
+      settlementView = undefined;
+      screen.dataset.screen = "lobby";
+      screen.replaceChildren(lobby.element);
+    },
+    updateLobby: lobby.update,
+    updateRoomBranding({ title: nextTitle, iconUrl: nextIconUrl, rules }) {
+      title = nextTitle || title;
+      iconUrl = nextIconUrl || iconUrl;
+      lobby.updateBranding({ title, iconUrl, rules });
+    },
+    setLobbyBusy: lobby.setBusy,
+    setLobbyError: lobby.setError,
+    showGame() {
+      const container = element("div", "whack-sdk-game");
+      screen.dataset.screen = "playing";
+      screen.replaceChildren(container);
+      return container;
+    },
+    showSettlement(result) {
+      const oldStatus = settlementView?.element.dataset.status;
+      settlementView = createDuelSettlement(element, { title, iconUrl, actions, result });
+      screen.dataset.screen = "settlement";
+      screen.replaceChildren(settlementView.element);
+      if (oldStatus !== result.status) shell.scrollTop = 0;
+    },
+    setSettlementUpload(value, failed) { settlementView?.setUploadStatus(value, failed); },
+    destroy() {
+      shell.remove();
+    },
+  };
+}
+

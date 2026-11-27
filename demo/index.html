@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>网页游戏 SDK 演示</title>
+  <link rel="stylesheet" href="/src/styles.css">
+  <link rel="stylesheet" href="/demo/styles.css">
+</head>
+<body>
+  <main>
+    <div id="game"></div>
+    <section id="lobby-dock" class="demo-dock" hidden>
+      <button id="restore-lobby" type="button">展开大厅</button>
+    </section>
+    <section id="demo-server" class="demo-server" aria-label="模拟服务器" hidden>
+      <span>模拟服务器</span>
+      <button id="force-end" type="button">强制结束</button>
+      <button id="close-server" type="button">模拟服务器关闭</button>
+    </section>
+  </main>
+  <script type="module" src="/demo/main.js"></script>
+</body>
+</html>

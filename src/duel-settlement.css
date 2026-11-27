@@ -1,0 +1,321 @@
+.whack-settlement {
+  --whack-settlement-ink: #3f4d63;
+  --whack-settlement-muted: #57677f;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  background: #f4f8fb;
+  color: var(--whack-settlement-ink);
+  color-scheme: light;
+}
+
+.whack-settlement::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: clamp(12rem, 33dvh, 23rem);
+  background: url("./assets/duel/background.jpg") center top / 100% 310% no-repeat;
+  mask-image: linear-gradient(#000 90%, transparent);
+  content: "";
+}
+
+.whack-settlement-brand {
+  display: grid;
+  justify-items: center;
+  align-self: end;
+  gap: var(--duel-hero-gap);
+  text-align: center;
+}
+
+.whack-settlement-logo {
+  display: grid;
+  place-items: center;
+  width: clamp(4.6rem, 25cqi, 7.25rem);
+  aspect-ratio: 1.055;
+  background: url("./assets/duel/icon-frame.png") center / contain no-repeat;
+}
+
+.whack-settlement-icon {
+  width: 81%;
+  height: 81%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.whack-settlement-title {
+  margin: 0;
+  font-size: clamp(1.4rem, 5.9cqi, 2rem);
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.whack-settlement-status {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0.33rem 0.875rem;
+  border-radius: 5rem;
+  background: #e7edf4;
+  color: var(--whack-settlement-muted);
+  font-size: clamp(0.85rem, 3.85cqi, 1.1rem);
+  font-weight: 700;
+}
+
+.whack-settlement-status::before {
+  width: 0.68rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #768397;
+  content: "";
+}
+
+.whack-settlement[data-status="waiting"] .whack-settlement-status::before { background: #287bdb; }
+.whack-settlement[data-status="closed"] .whack-settlement-status {
+  color: #465165;
+  font-size: clamp(1rem, 4.6cqi, 1.25rem);
+}
+
+.whack-settlement-deck { display: grid; align-self: center; gap: 4%; }
+.whack-settlement[data-status="finished"] .whack-settlement-deck {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.whack-settlement-card {
+  --settle-seat: #287bdb;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  align-content: start;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: clamp(1rem, 5cqi, 1.6rem) clamp(0.5rem, 2cqi, 1rem);
+  border: 1px solid #e4eaf1;
+  border-radius: clamp(1rem, 5cqi, 1.5rem);
+  background: #eaf0f5;
+  text-align: center;
+}
+
+.whack-settlement-card[data-slot="1"] { --settle-seat: #dd655e; }
+.whack-settlement[data-status="waiting"] .whack-settlement-card {
+  gap: 0.8rem;
+  background: linear-gradient(#f1f6fbb5, #edf3f7a8),
+    #eef3f7 url("./assets/settlement/waiting-card.png") center / 100% 100% no-repeat;
+}
+
+.whack-settlement[data-status="finished"] .whack-settlement-card {
+  min-height: clamp(12rem, 72cqi, 18rem);
+  box-shadow: 0 0.45rem 1rem #53698519;
+}
+
+.whack-settlement-card[data-outcome="win"] {
+  border-color: #8db9ee;
+  background: #fff9e9 url("./assets/settlement/winner-card.png") center / 100% 100% no-repeat;
+  box-shadow: 0 0.5rem 1.1rem #4687cc30;
+}
+
+.whack-settlement-portrait {
+  position: relative;
+  width: clamp(3.3rem, 22cqi, 6rem);
+  max-width: 95%;
+}
+
+.whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: clamp(4.5rem, 28cqi, 7rem); }
+
+.whack-settlement-avatar {
+  position: relative;
+  box-sizing: border-box;
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 2px solid var(--settle-seat);
+  border-radius: 50%;
+  background: #a5b0c1 url("./assets/settlement/avatar.png") center / 109% 109% no-repeat;
+  box-shadow: inset 0 0 0 3px #f4f8fc;
+}
+
+.whack-settlement-avatar-image {
+  position: absolute;
+  inset: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.whack-settlement-badge {
+  position: absolute;
+  inset: -0.3rem -0.7rem auto auto;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  aspect-ratio: 1;
+  border: 1px solid #7d8ba0;
+  border-radius: 50%;
+  background: #fdfefe;
+  color: #485770;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.whack-settlement-card[data-outcome="win"] .whack-settlement-badge {
+  border-color: #f1ca70;
+  background: #b87812;
+  color: #fff;
+}
+
+.whack-settlement-player-id {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  font-size: clamp(0.95rem, 4.4cqi, 1.35rem);
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.whack-settlement-score { display: grid; gap: 0.15rem; min-width: 0; max-width: 100%; margin: 0.35rem 0 0; }
+.whack-settlement-score dt {
+  color: var(--whack-settlement-muted);
+  font-size: clamp(0.85rem, 3.6cqi, 1.05rem);
+  font-weight: 650;
+}
+
+.whack-settlement-score dd {
+  margin: 0;
+  font-size: clamp(1.5rem, 10cqi, 3.25rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.12;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.whack-settlement[data-status="waiting"] .whack-settlement-score dd {
+  color: #216dc8;
+  font-size: clamp(2.5rem, 16cqi, 4.5rem);
+}
+.whack-settlement-card[data-outcome="win"] .whack-settlement-score dd { color: #0667c7; }
+
+.whack-settlement[data-status="closed"] .whack-settlement-deck {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  padding: clamp(0.75rem, 4cqi, 1.5rem) 0.35rem;
+  border-radius: 1.25rem;
+  background: #eaf0f5;
+}
+.whack-settlement[data-status="closed"] .whack-settlement-card { border: 0; background: transparent; }
+.whack-settlement-disconnect {
+  width: clamp(2rem, 12cqi, 3.5rem);
+  aspect-ratio: 126 / 101;
+  align-self: center;
+  background: url("./assets/settlement/closed-elements.png") center top / 457% auto no-repeat;
+}
+
+.whack-settlement-message {
+  display: grid;
+  justify-items: center;
+  gap: 0.8rem;
+  color: var(--whack-settlement-muted);
+  text-align: center;
+  font-size: clamp(0.875rem, 4cqi, 1.15rem);
+  font-weight: 650;
+}
+.whack-settlement-message p { margin: 0; }
+.whack-settlement-dots {
+  width: 0.65rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #317ed6;
+  box-shadow: -1.35rem 0 #c4ceda, 1.35rem 0 #c4ceda;
+}
+
+.whack-settlement-details {
+  display: grid;
+  align-self: start;
+  gap: var(--duel-detail-gap);
+  text-align: center;
+}
+.whack-settlement-buttons { grid-template-columns: 1.14fr 1fr; }
+.whack-settlement-buttons:has(> .whack-settlement-button:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+  width: 83%;
+  margin-inline: auto;
+}
+
+.whack-settlement-button {
+  min-height: clamp(2.75rem, 13cqi, 3.6rem);
+  padding: 0.375rem;
+  border: 0;
+  border-radius: 5rem;
+  font: inherit;
+  font-size: clamp(0.85rem, 4.25cqi, 1.2rem);
+  font-weight: 750;
+  cursor: pointer;
+}
+.whack-settlement-upload {
+  background: #246fc7;
+  color: #fff;
+  box-shadow: 0 0.4rem 0.85rem #41699426;
+}
+.whack-settlement-upload:disabled { background: #d6e5f6; color: #3c5574; box-shadow: none; cursor: default; }
+.whack-settlement-exit { background: #e2e9f1; color: #435168; }
+.whack-settlement[data-status="closed"] .whack-settlement-exit { background: #4d5768; color: #fff; }
+.whack-settlement-button:enabled:hover { filter: brightness(0.96); }
+.whack-settlement-button:focus-visible { outline: 2px solid #1d5a9c; outline-offset: 3px; }
+.whack-settlement-feedback { margin: 0 0 0.5rem; color: #942f2d; text-align: center; font-size: 0.875rem; }
+.whack-settlement-summary { overflow-wrap: anywhere; }
+.whack-settlement-summary h2, .whack-settlement-summary p { margin: 0; }
+.whack-settlement-summary p { white-space: pre-wrap; }
+.whack-settlement-summary p, .whack-settlement-summary dt { color: var(--whack-settlement-muted); }
+.whack-settlement-summary-rows { margin: 0.75rem 0 0; }
+.whack-settlement-summary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid #dbe4ef;
+}
+.whack-settlement-summary-row dd { margin: 0; white-space: pre-wrap; }
+
+@media (max-height: 44rem) {
+  .whack-settlement-logo { width: 4.25rem; }
+  .whack-settlement-title { font-size: clamp(1.15rem, 5cqi, 1.5rem); }
+  .whack-settlement-status { font-size: 1rem; }
+  .whack-settlement-card { padding-block: 0.875rem; }
+  .whack-settlement-portrait,
+  .whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: clamp(3.5rem, 20cqi, 4.25rem); }
+  .whack-settlement[data-status="waiting"] .whack-settlement-score dd { font-size: clamp(2.25rem, 12cqi, 3rem); }
+  .whack-settlement[data-status="finished"] .whack-settlement-card { min-height: 11.5rem; }
+}
+
+@media (orientation: landscape) and (max-height: 29rem) {
+  .whack-settlement-logo { width: 2.625rem; }
+  .whack-settlement-title { font-size: 1.0625rem; }
+  .whack-settlement-status,
+  .whack-settlement[data-status="closed"] .whack-settlement-status {
+    padding: 0.22rem 0.65rem;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+  }
+  .whack-settlement-card,
+  .whack-settlement[data-status="waiting"] .whack-settlement-card { gap: 0.35rem; padding-block: 0.5rem; }
+  .whack-settlement-portrait,
+  .whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: 2.625rem; }
+  .whack-settlement-badge { width: 1.5rem; font-size: 0.75rem; }
+  .whack-settlement-player-id { font-size: 0.875rem; }
+  .whack-settlement-score { margin-top: 0; }
+  .whack-settlement-score dt { font-size: 0.75rem; line-height: 1.2; }
+  .whack-settlement-score dd,
+  .whack-settlement[data-status="waiting"] .whack-settlement-score dd { font-size: 1.625rem; }
+  .whack-settlement[data-status="finished"] .whack-settlement-card { min-height: 8rem; }
+  .whack-settlement[data-status="closed"] .whack-settlement-deck { padding-block: 0.55rem; }
+  .whack-settlement-message { gap: 0.4rem; font-size: 0.875rem; line-height: 1.3; }
+  .whack-settlement-button { min-height: 2.75rem; }
+}

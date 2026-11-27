@@ -1,0 +1,18 @@
+{
+  "name": "whack-game-sdk",
+  "version": "0.1.0",
+  "description": "Browser SDK for server-driven game rounds",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./styles.css": "./src/styles.css"
+  },
+  "bin": {
+    "whack-game-version": "./bin/write-version.js"
+  },
+  "files": ["src", "bin", "README.md", "docs/native-app-init-info.md", "sdk.config.example.json", "打包游戏.cmd"],
+  "scripts": {
+    "demo": "node demo/serve.js",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,160 @@
+@import "./duel-lobby.css";
+@import "./duel-settlement.css";
+
+.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  height: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  border: 0;
+  border-radius: 0;
+  background: #f4f8fb;
+}
+
+.whack-sdk > :is([data-screen="lobby"], [data-screen="settlement"]) { flex: 1 1 0; min-height: 0; }
+
+.whack-duel-layout,
+.whack-settlement-body {
+  container-type: inline-size;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  gap: var(--duel-section-gap);
+  width: min(100%, 34rem);
+  min-height: 0;
+  margin-inline: auto;
+  padding: var(--duel-page-padding) clamp(0.875rem, 4.5vw, 1.5rem);
+}
+
+.whack-duel-controls,
+.whack-settlement-buttons { display: grid; gap: 7%; }
+
+.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) .whack-sdk-header {
+  border-color: #e0e7ef;
+  background: #f4f8fb;
+}
+
+.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) .whack-sdk-header:has([data-connection="open"]):not(:has(button:not([hidden]))) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+.whack-sdk:has(.whack-settlement[data-status="closed"]) > .whack-sdk-header { display: none; }
+.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) .whack-sdk-status { color: #45566b; }
+.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) .whack-sdk-error { color: #a22d28; }
+.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) .whack-sdk-button-secondary {
+  color: #45566b;
+  border-color: #a2b1c1;
+}
+
+.whack-sdk {
+  --duel-section-gap: 1.75rem;
+  --duel-detail-gap: 1.5rem;
+  --duel-hero-gap: 1.25rem;
+  --duel-page-padding: 0.375rem;
+  --whack-accent: #97efb7;
+  --whack-ink: #f0f5f1;
+  --whack-muted: #a6b8ad;
+  --whack-line: #35463c;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 24rem;
+  border: 1px solid var(--whack-line);
+  border-radius: 1rem;
+  background: #141d18;
+  color: var(--whack-ink);
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+
+.whack-sdk-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-height: 2rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--whack-line);
+}
+.whack-sdk-header[hidden] { display: none; }
+
+.whack-sdk-status {
+  color: var(--whack-muted);
+  font-size: 0.875rem;
+}
+
+.whack-sdk-status::before {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.whack-sdk-status[data-connection="open"] { color: var(--whack-accent); }
+.whack-sdk-status[data-connection="closed"], .whack-sdk-error { color: #ffbcaa; }
+.whack-sdk-error { margin: 0.75rem 1.25rem 0; }
+
+.whack-sdk-screen {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.whack-sdk-game { flex: 1; min-width: 0; }
+
+.whack-sdk-button {
+  padding: 0.65rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: var(--whack-accent);
+  color: #14261b;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.whack-sdk-button-secondary {
+  padding: 0.25rem 0.65rem;
+  border-color: var(--whack-line);
+  background: transparent;
+  color: inherit;
+  font-size: 0.875rem;
+}
+
+.whack-sdk-button:hover { border-color: var(--whack-ink); }
+.whack-sdk-button:focus-visible { outline: 2px solid var(--whack-accent); outline-offset: 3px; }
+
+@media (max-height: 44rem) {
+  .whack-sdk {
+    --duel-section-gap: 0.9375rem;
+    --duel-detail-gap: 1rem;
+    --duel-hero-gap: 0.9375rem;
+    --duel-page-padding: 0.25rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 29rem) {
+  .whack-sdk {
+    --duel-section-gap: 0.75rem;
+    --duel-detail-gap: 0.6875rem;
+    --duel-hero-gap: 0.5rem;
+    --duel-page-padding: 0.5rem;
+  }
+}

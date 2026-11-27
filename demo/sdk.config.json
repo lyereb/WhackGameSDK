@@ -1,0 +1,10 @@
+{
+  "gameId": "whack-demo",
+  "version": "1.00",
+  "title": "点击挑战",
+  "lobby": {
+    "mode": "duel",
+    "rules": "选择蓝方和红方席位，双方准备后开始对战。\n命中目标 3 次，即可结束本局。\n本局成绩由模拟服务器结算。",
+    "iconUrl": "./src/assets/duel/game-icon.png"
+  }
+}

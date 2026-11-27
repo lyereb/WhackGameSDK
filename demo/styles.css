@@ -1,0 +1,56 @@
+:root {
+  color-scheme: light;
+  font: 1rem/1.55 system-ui, sans-serif;
+  background: #e9eff7;
+  color: #465467;
+}
+
+body { margin: 0; }
+main {
+  max-width: 31rem;
+  margin: auto;
+  padding: clamp(0.5rem, 2.3vh, 1.5rem) clamp(0.5rem, 3vw, 1.125rem);
+}
+
+#game .whack-sdk:not(:has(> :is([data-screen="lobby"], [data-screen="settlement"]))) {
+  box-shadow: 0 0.8rem 2.5rem #42577216;
+}
+
+.demo-server:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.8rem 0.3rem;
+}
+
+.demo-play p { margin: 0.35rem 0 0; color: #a6b8ad; }
+.demo-dock { margin: 1rem auto; text-align: center; }
+
+.demo-server button, .demo-dock button, .demo-play button {
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #b8c9d9;
+  border-radius: 0.5rem;
+  background: #f4f8fb;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.demo-server button:focus-visible, .demo-dock button:focus-visible, .demo-play button:focus-visible {
+  outline: 2px solid #245e97;
+  outline-offset: 3px;
+}
+
+.whack-sdk-game { display: grid; place-items: center; }
+.demo-play { padding: 1.5rem; text-align: center; }
+.demo-play h2 { margin: 0; }
+.demo-play button {
+  min-width: 9rem;
+  min-height: 4rem;
+  margin-top: 1.25rem;
+  background: #97efb7;
+  color: #14261b;
+  font-weight: 700;
+}

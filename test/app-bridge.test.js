@@ -1,0 +1,180 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createAppBridge } from "../src/index.js";
+import { createAppUserReader } from "../src/app-bridge.js";
+
+function mockAndroid() {
+  const channel = new EventTarget();
+  const requests = [];
+  channel.postMessage = (payload) => requests.push(JSON.parse(payload));
+  function reply(payload) {
+    channel.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(payload) }));
+  }
+  return { host: { whackGameBridge: channel }, requests, reply };
+}
+
+test("browser mode reports that no native bridge is available", async () => {
+  const bridge = createAppBridge({ host: {} });
+  assert.equal(bridge.available, false);
+  assert.equal(bridge.platform, null);
+  await assert.rejects(bridge.call("closeGame"), { code: "UNAVAILABLE" });
+  bridge.destroy();
+});
+
+test("Android matches concurrent replies to their requests, including native errors", async () => {
+  const { host, requests, reply } = mockAndroid();
+  const first = createAppBridge({ host });
+  const second = createAppBridge({ host });
+  try {
+    assert.equal(first.platform, "android");
+    const launch = first.call("getLaunchContext");
+    const close = second.call("closeGame", { source: "lobby" });
+    assert.equal(requests[0].method, "getLaunchContext");
+    assert.deepEqual(requests[1].params, { source: "lobby" });
+    assert.notEqual(requests[0].id, requests[1].id);
+    const rejected = assert.rejects(close, { code: "BUSY", message: "Try again" });
+    reply({ id: requests[1].id, ok: false, error: { code: "BUSY", message: "Try again" } });
+    reply({ id: requests[0].id, ok: true, result: { playerId: "p1" } });
+    assert.deepEqual(await launch, { playerId: "p1" });
+    await rejected;
+  } finally {
+    first.destroy();
+    second.destroy();
+  }
+});
+
+test("Android times out calls and destroy rejects outstanding requests", async () => {
+  const { host, requests, reply } = mockAndroid();
+  const bridge = createAppBridge({ host, timeoutMs: 20 });
+  await assert.rejects(bridge.call("closeGame"), { code: "TIMEOUT" });
+  const pending = bridge.call("closeGame");
+  const rejected = assert.rejects(pending, { code: "DESTROYED" });
+  bridge.destroy();
+  reply({ id: requests[1].id, ok: true });
+  await rejected;
+  assert.equal(bridge.available, false);
+  await assert.rejects(bridge.call("closeGame"), { code: "DESTROYED" });
+});
+
+test("iOS handles Promise replies and rejects mismatched IDs", async () => {
+  const requests = [];
+  const bridge = createAppBridge({
+    host: {
+      webkit: {
+        messageHandlers: {
+          whackGameBridge: {
+            postMessage(payload) {
+              const request = JSON.parse(payload);
+              requests.push(request);
+              return Promise.resolve(JSON.stringify({
+                id: request.method === "closeGame" ? request.id : "different-id",
+                ok: true,
+                result: { accepted: true },
+              }));
+            },
+          },
+        },
+      },
+    },
+  });
+  assert.equal(bridge.platform, "ios");
+  assert.deepEqual(await bridge.call("closeGame"), { accepted: true });
+  await assert.rejects(bridge.call("getLaunchContext"), { code: "INVALID_RESPONSE" });
+  assert.equal(requests.length, 2);
+  bridge.destroy();
+});
+
+test("existing App bridge is called once without arguments and only exposes the profile", () => {
+  const host = new EventTarget();
+  const users = [];
+  let calls = 0;
+  host.WKWebViewJavascriptBridge = {
+    JSQueryInitInfo(...args) {
+      assert.equal(this, host.WKWebViewJavascriptBridge);
+      assert.deepEqual(args, []);
+      calls += 1;
+      return JSON.stringify({
+        user: {
+          user_id: "demo-player",
+          nick_name: "Demo",
+          nickname: "Fallback",
+          head_img: "/avatars/demo.png",
+          avatar: "/avatars/fallback.png",
+          auth_token: "fixture-only",
+        },
+      });
+    },
+  };
+  const reader = createAppUserReader({ defaultView: host, readyState: "loading" });
+  assert.equal(reader.get(), null);
+  reader.start({ onUser: (user) => users.push(user), onError: assert.fail });
+  assert.deepEqual(reader.get(), { id: "demo-player", nickname: "Demo", avatarUrl: "/avatars/demo.png" });
+  host.dispatchEvent(new Event("load"));
+  assert.equal(calls, 1);
+  assert.equal(users.length, 1);
+  reader.destroy();
+  assert.equal(reader.get(), null);
+});
+
+test("players are read when the bridge is available on page load", () => {
+  const host = new EventTarget();
+  const users = [];
+  const reader = createAppUserReader({ defaultView: host, readyState: "loading" });
+  reader.start({ onUser: (user) => users.push(user), onError: assert.fail });
+  assert.equal(reader.get(), null);
+  host.WKWebViewJavascriptBridge = {
+    JSQueryInitInfo: () => JSON.stringify({
+      user: { user_id: "late", nick_name: "", nickname: "Player", avatar: "/alt.png" },
+    }),
+  };
+  host.dispatchEvent(new Event("load"));
+  assert.deepEqual(users, [{ id: "late", nickname: "Player", avatarUrl: "/alt.png" }]);
+  reader.destroy();
+});
+
+test("invalid App responses report a sanitized error while browser mode stays quiet", () => {
+  const host = new EventTarget();
+  const errors = [];
+  const browser = createAppUserReader({ defaultView: host, readyState: "complete" });
+  browser.start({ onUser: assert.fail, onError: (error) => errors.push(error) });
+  assert.equal(browser.get(), null);
+  assert.equal(errors.length, 0);
+  host.WKWebViewJavascriptBridge = { JSQueryInitInfo: () => "{broken fixture" };
+  assert.equal(browser.get(), null);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].message, "Could not read the App user profile");
+  assert.equal(errors[0].cause, undefined);
+  browser.destroy();
+});
+
+test("browser guest entry waits until load and is called only once", () => {
+  const host = new EventTarget();
+  const reader = createAppUserReader({ defaultView: host, readyState: "loading" });
+  let entries = 0;
+  reader.start({ onUser: assert.fail, onError: assert.fail, onGuestRequired: () => { entries += 1; } });
+  assert.equal(reader.get(), null);
+  assert.equal(entries, 0);
+  host.dispatchEvent(new Event("load"));
+  host.dispatchEvent(new Event("load"));
+  assert.equal(entries, 1);
+  reader.destroy();
+});
+
+test("guest entry is skipped in recognized native hosts even without profile data", () => {
+  const android = mockAndroid().host;
+  const ios = { webkit: { messageHandlers: { whackGameBridge: { postMessage() {} } } } };
+  const legacy = { WKWebViewJavascriptBridge: {} };
+  const legacyWithError = { WKWebViewJavascriptBridge: { JSQueryInitInfo: () => "bad-json" } };
+  const errors = [];
+
+  for (const [host, appBridge] of [
+    [android], [ios], [legacy], [legacyWithError], [{}, { available: true }],
+  ]) {
+    const document = { defaultView: Object.assign(new EventTarget(), host), readyState: "complete" };
+    const reader = createAppUserReader(document, appBridge);
+    reader.start({ onUser: assert.fail, onError: (error) => errors.push(error), onGuestRequired: assert.fail });
+    assert.equal(reader.get(), null);
+    reader.destroy();
+  }
+  assert.equal(errors.length, 1);
+});
