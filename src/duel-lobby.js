@@ -3,7 +3,6 @@ import { normalizeLobbyState } from "./duel-state.js";
 
 export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   const dialogs = [];
-  let openLog;
   function button(className, label, action) {
     const control = element("button", className, label);
     control.type = "button";
@@ -40,8 +39,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     clear.addEventListener("click", () => trafficLog.clear());
     dialog.append(header, log, clear);
     trafficLog.subscribe((value) => { log.textContent = value || "暂无通信记录"; });
-    openLog = () => { if (!dialog.open) dialog.showModal(); };
-    logButton.addEventListener("click", openLog);
+    logButton.addEventListener("click", () => { if (!dialog.open) dialog.showModal(); });
     toolbar.append(logButton);
     dialogs.push(dialog);
   }
@@ -124,12 +122,6 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   const content = element("div", "whack-duel-started-content");
   const noticeHeading = element("h2");
   const closeNotice = element("button", "whack-duel-cta whack-duel-started-close", "知道了");
-  const logNotice = element("button", "whack-duel-cta whack-duel-started-close", "查看日志");
-  logNotice.type = "button";
-  logNotice.addEventListener("click", () => {
-    notice.close();
-    openLog?.();
-  });
   closeNotice.type = "button";
   closeNotice.addEventListener("click", () => notice.close());
   notice.addEventListener("click", (event) => {
@@ -139,7 +131,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
       notice.close();
     }
   });
-  content.append(noticeHeading, logNotice, closeNotice);
+  content.append(noticeHeading, closeNotice);
   notice.append(content);
   dialogs.push(notice);
 
@@ -147,7 +139,6 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     notice.dataset.notice = kind;
     notice.setAttribute("aria-label", label);
     noticeHeading.textContent = label;
-    logNotice.hidden = kind !== "connection" || !openLog;
     if (notice.isConnected && !notice.open) notice.showModal();
   }
 
