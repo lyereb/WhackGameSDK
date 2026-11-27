@@ -2,7 +2,7 @@ import { normalizeLobbyState, normalizeSettlement } from "./duel-state.js";
 import {
   applyCommunityRoom, applyRoomApplyEvent, applyRoomUnapplyEvent, communityLobbyState,
   communitySettlementFromResult, fetchCommunityRoom, matchesCommunityRoomEvent, resolveCommunityWsUrl,
-  startCommunityRoom,
+  primaryResultRule, resultRuleUnit, startCommunityRoom, submitCommunityResult,
 } from "./community-room.js";
 import { createCommunityWimClient } from "./community-wim.js";
 
@@ -31,6 +31,7 @@ export function createSession({
   let lobbyState = normalizeLobbyState({ players: [null, null], isHost: !room });
   let roomInfo = null;
   let roomRequest;
+  let scoreRequest;
   let roomAuthToken = null;
   let roomImToken = null;
   let localPlayerId = null;
@@ -140,7 +141,7 @@ export function createSession({
         roomInfo = { ...roomInfo, status: data.status };
       }
       if (phase === "playing" || phase === "waiting") {
-        applySettlement(communitySettlementFromResult(data, round));
+        applySettlement(communitySettlementFromResult(data, round, roomInfo?.result_rules));
       }
       return;
     }
@@ -402,6 +403,41 @@ export function createSession({
     }
   }
 
+  async function sendCommunityFinish(refreshRules = false) {
+    const current = round;
+    const pending = current?.communityFinish;
+    const waiting = () => round === current && phase === "waiting" && !roomReleased;
+    if (!waiting() || !pending || scoreRequest) return;
+    const request = new AbortController();
+    scoreRequest = request;
+    const timeout = setTimeout(() => request.abort(), 10000);
+    view.setCommunitySubmission?.("submitting");
+    try {
+      let rules = roomInfo?.result_rules;
+      if (refreshRules && (!Array.isArray(rules) || !rules.length)) {
+        const info = await fetchCommunityRoom(room, roomAuthToken, localPlayerId, request.signal, trafficLog);
+        if (!waiting()) return;
+        roomInfo = info;
+        rules = info.result_rules;
+      }
+      await submitCommunityResult(room, roomAuthToken, rules, pending.scores, request.signal, trafficLog);
+      if (!waiting()) return;
+      current.communityFinish = undefined;
+      const rule = primaryResultRule(rules);
+      const scores = [undefined, undefined];
+      scores[current.localSlot] = pending.scores.find((item) => item.type === rule?.rule_code)?.score;
+      showSettlement({ ...current.settlement, scores, scoreUnit: resultRuleUnit(rule) });
+    } catch (error) {
+      if (!waiting()) return;
+      const message = request.signal.aborted ? "成绩提交超时，请重试。" : error?.message ?? "成绩提交失败。";
+      view.setCommunitySubmission?.("failed", message);
+      report(new Error(message), "submitCommunityResult");
+    } finally {
+      clearTimeout(timeout);
+      if (scoreRequest === request) scoreRequest = undefined;
+    }
+  }
+
   function stopGame(current, reason) {
     current.controller.abort(reason);
     try {
@@ -461,13 +497,21 @@ export function createSession({
 
   function waitForResult(reason, finish) {
     phase = "waiting";
-    round.finish = finish;
+    const communityFinish = room && !transport && reason === "game";
+    if (communityFinish) round.communityFinish = { scores: finish.data?.scores };
+    else round.finish = finish;
     stopGame(round, reason);
     if (phase === "waiting") {
+      const rule = communityFinish ? primaryResultRule(roomInfo?.result_rules) : undefined;
+      const reported = round.communityFinish?.scores;
+      const score = Array.isArray(reported) ? reported.find((item) => item?.type === rule?.rule_code)?.score : undefined;
+      const scores = [undefined, undefined];
+      if (Number.isFinite(score)) scores[round.localSlot] = score;
       showSettlement({
-        status: "waiting", players: round.players, localSlot: round.localSlot, scores: [undefined, undefined],
+        status: "waiting", players: round.players, localSlot: round.localSlot, scores, scoreUnit: resultRuleUnit(rule),
       });
-      sendFinish();
+      if (communityFinish) void sendCommunityFinish();
+      else sendFinish();
     }
   }
 
@@ -510,6 +554,7 @@ export function createSession({
     const nextPhase = next.status === "waiting" ? "waiting" : "result";
     phase = nextPhase;
     round.finish = undefined;
+    if (nextPhase === "result") scoreRequest?.abort();
     round.players = next.players;
     clearFinishError();
     if (wasPlaying) stopGame(round, next.status === "closed" ? "server" : "result");
@@ -660,6 +705,7 @@ export function createSession({
   }
 
   function enterLobby() {
+    scoreRequest?.abort();
     round = undefined;
     phase = "lobby";
     view.showLobby();
@@ -669,7 +715,9 @@ export function createSession({
     start() {
       if (phase !== "idle") throw new Error("An SDK instance can only be started once");
       phase = "lobby";
-      view.mount({ reconnect, lobbyAction, uploadSettlement, exitSettlement });
+      view.mount({ reconnect, lobbyAction, uploadSettlement, exitSettlement,
+        retryCommunitySubmission: room && !transport ? () => sendCommunityFinish(true) : undefined,
+      });
       view.showLobby();
       if (room) view.setLobbyBusy(true);
       if (transport) connect();
@@ -711,6 +759,7 @@ export function createSession({
       phase = "destroyed";
       appUser?.destroy();
       roomRequest?.abort();
+      scoreRequest?.abort();
       const activeWim = wimClient;
       wimClient = undefined;
       activeWim?.disconnect();

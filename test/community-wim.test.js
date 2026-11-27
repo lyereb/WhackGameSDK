@@ -325,11 +325,14 @@ test("community session connects to WIM after room info, syncs live events, reco
   session.destroy();
 });
 
-test("multi-client community PK syncs HTTP apply/unapply/start via WIM broadcasts and starts gameplay only for participants", async (t) => {
+test("community PK syncs seats and start, submits each player's score, and displays the WIM result", async (t) => {
   const { FakeWebSocket, sockets } = createFakeWebSocketClass();
   const requests = [];
   let players = [{ index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } }];
   let roomStatus = 1;
+  const rule = { rule_code: "MAX_SCORE", priority_weight: 1, result_direction: 2, rule_config: '{"unit":"米"}' };
+  const submitted = new Map();
+  let failFirstSubmission = true;
 
   function broadcastEvent(event, data) {
     const envelope = {
@@ -369,7 +372,7 @@ test("multi-client community PK syncs HTTP apply/unapply/start via WIM broadcast
           players,
           game_info: { game_name: "猜猜乐" },
           game_rule: "规则",
-          result_rules: [{ rule_code: "MAX_SCORE", priority_weight: 1, result_direction: 2 }],
+          result_rules: [rule],
         },
       }));
       return;
@@ -391,14 +394,34 @@ test("multi-client community PK syncs HTTP apply/unapply/start via WIM broadcast
       roomStatus = 3;
       response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ code: 0, msg: "游戏正式开启", data: {} }));
       broadcastEvent("game_start", { group_id: 10001, game_id: 12, chat_room_id: "G_123456", status: 3 });
+      return;
     }
+    if (request.url === "/games/room/result") {
+      if (failFirstSubmission) {
+        failFirstSubmission = false;
+        response.writeHead(503).end(JSON.stringify({ code: 503, msg: "稍后再试" }));
+        return;
+      }
+      const scores = JSON.parse(params.scores);
+      submitted.set(userId, scores[0].score);
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ code: 0, data: { winner_user_ids: [] } }));
+      if (submitted.size === 2) {
+        broadcastEvent("whackgroup:game_pk_result", {
+          group_id: 10001, game_id: 12, chat_room_id: "G_123456", status: 250,
+          winner_user_ids: [20002],
+          member_scores: [...submitted].map(([id, score]) => ({ user_id: id, type: "MAX_SCORE", score })),
+        });
+      }
+      return;
+    }
+    response.writeHead(404).end();
   });
   server.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
 
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const room = readCommunityRoom(`${origin}/?group_id=10001&game_id=12&id=G_123456`);
+  const room = readCommunityRoom(`${origin}/?group_id=10001&game_id=12&chat_room_id=G_123456`);
 
   function createClient(userId, nickname) {
     const screen = {};
@@ -426,7 +449,8 @@ test("multi-client community PK syncs HTTP apply/unapply/start via WIM broadcast
         setLobbyBusy(busy) { screen.lobbyBusy = busy; },
         setLobbyError(message) { screen.lobbyError = message; },
         showGame() { screen.phase = "playing"; return {}; },
-        showSettlement() {},
+        showSettlement(result) { screen.settlement = result; },
+        setCommunitySubmission(state, message) { screen.submission = { state, message }; },
         setSettlementUpload() {},
         destroy() { screen.phase = "destroyed"; },
       },
@@ -477,7 +501,36 @@ test("multi-client community PK syncs HTTP apply/unapply/start via WIM broadcast
   // No redundant /games/room/info calls were made while WIM was joined.
   assert.equal(requests.filter((r) => r.path === "/games/room/info").length, 3);
 
+  assert.equal(host.started[0].finish({ scores: [{ type: "MAX_SCORE", score: 650 }] }), true);
+  assert.equal(host.started[0].finish({ scores: [{ type: "MAX_SCORE", score: 900 }] }), false);
+  assert.equal(host.screen.settlement.scores[0], 650);
+  assert.equal(host.screen.settlement.scoreUnit, "米");
+  await tWait(() => host.screen.submission.state === "failed");
+  assert.equal(host.screen.submission.message, "稍后再试");
+  await host.screen.actions.retryCommunitySubmission();
+  assert.equal(host.screen.settlement.status, "waiting");
+  assert.equal(guest.started[0].finish({ scores: [{ type: "MAX_SCORE", score: 720 }] }), true);
+  await tWait(() => guest.screen.settlement.status === "finished");
+  for (const client of [host, guest]) {
+    assert.deepEqual(client.screen.settlement.scores, [650, 720]);
+    assert.equal(client.screen.settlement.winnerSlot, 1);
+  }
+  assert.deepEqual(requests.filter((r) => r.path === "/games/room/result").map(({ userId, params }) => ({
+    userId, ...params, scores: JSON.parse(params.scores),
+  })), [650, 650, 720].map((score) => ({
+    userId: score === 720 ? 20002 : 20001, group_id: "10001", game_id: "12", chat_room_id: "G_123456",
+    completed: "true", scores: [{ type: "MAX_SCORE", score }],
+  })));
+
   host.session.destroy();
   guest.session.destroy();
   spectator.session.destroy();
 });
+
+async function tWait(condition) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    if (condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Timed out waiting for community submission");
+}

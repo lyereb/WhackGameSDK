@@ -243,7 +243,7 @@
   text-align: center;
 }
 .whack-settlement-buttons { grid-template-columns: 1.14fr 1fr; }
-.whack-settlement-buttons:has(> .whack-settlement-button:only-child) {
+.whack-settlement-buttons:has(> .whack-settlement-button:only-child, > .whack-settlement-button[hidden]) {
   grid-template-columns: minmax(0, 1fr);
   width: 83%;
   margin-inline: auto;

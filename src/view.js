@@ -79,6 +79,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
       if (oldStatus !== result.status) shell.scrollTop = 0;
     },
     setSettlementUpload(value, failed) { settlementView?.setUploadStatus(value, failed); },
+    setCommunitySubmission(state, message) { settlementView?.setCommunitySubmission(state, message); },
     destroy() {
       shell.remove();
     },

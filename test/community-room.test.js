@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
 import {
-  applyCommunityRoom, communityLobbyState, fetchCommunityRoom, readCommunityRoom, startCommunityRoom,
+  applyCommunityRoom, communityLobbyState, fetchCommunityRoom, readCommunityRoom, startCommunityRoom, submitCommunityResult,
 } from "../src/community-room.js";
 
 test("community links use id for the chat room and keep IDs as decimal strings", () => {
@@ -19,9 +19,19 @@ test("community links use id for the chat room and keep IDs as decimal strings",
   assert.equal(readCommunityRoom(`${url}&chat_room_id=G_other`).chatRoomId, "G_test+room");
   assert.equal(readCommunityRoom(`${origin}/?id=standalone`), null);
   assert.throws(() => readCommunityRoom(`${origin}/?group_id=0&game_id=31`), /requires group_id/);
-  assert.throws(() => readCommunityRoom(`${origin}/?group_id=0&game_id=31&chat_room_id=G_test`), /requires group_id/);
+  assert.equal(readCommunityRoom(`${origin}/?group_id=0&game_id=31&chat_room_id=G_test`).chatRoomId, "G_test");
   assert.throws(() => readCommunityRoom(`${origin}/?group_id=0&game_id=0&id=G_test`), /requires group_id/);
   assert.throws(() => readCommunityRoom(url, "http://api.example.com"), /requires HTTPS/);
+});
+
+test("community result requires every enabled numeric indicator before issuing a request", async () => {
+  const room = readCommunityRoom("https://api.example.com/?group_id=0&game_id=31&chat_room_id=G_test");
+  const rules = [{ rule_code: "MAX_SCORE" }, { rule_code: "PASS_FAIL" }];
+  const distance = { type: "MAX_SCORE", score: 600 };
+  await assert.rejects(submitCommunityResult(room, "test", [], [distance]), /未返回结算规则/);
+  for (const incomplete of [[distance], [distance, distance], [distance, { type: "PASS_FAIL", score: "1" }]]) {
+    await assert.rejects(submitCommunityResult(room, "test", rules, incomplete), /每项结算规则/);
+  }
 });
 
 test("room info sends authenticated form data and maps host, guest, seats and permissions", async (t) => {

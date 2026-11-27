@@ -15,9 +15,9 @@ export function readCommunityRoom(pageUrl, apiBaseUrl) {
 
   const groupId = decimalId(params.get("group_id"));
   const gameId = decimalId(params.get("game_id"));
-  const chatRoomId = params.get("id")?.trim();
+  const chatRoomId = (params.get("id") ?? params.get("chat_room_id"))?.trim();
   if (groupId === null || !gameId || gameId === "0" || !chatRoomId) {
-    throw new TypeError("Community PK URL requires group_id, game_id and id");
+    throw new TypeError("Community PK URL requires group_id, game_id and chat_room_id (or id)");
   }
   if (apiBaseUrl !== undefined && (typeof apiBaseUrl !== "string" || !apiBaseUrl.trim())) {
     throw new TypeError("roomApiBaseUrl must be a non-empty URL");
@@ -150,6 +150,56 @@ export async function startCommunityRoom(room, authToken, signal, log) {
   );
 }
 
+export async function submitCommunityResult(room, authToken, rules, scores, signal, log) {
+  if (!Array.isArray(rules) || rules.length === 0) {
+    throw new Error("房间未返回结算规则，暂时无法提交成绩。");
+  }
+  const types = new Set(rules.map((rule) => rule?.rule_code));
+  if ([...types].some((type) => typeof type !== "string" || !type.trim())) {
+    throw new Error("房间返回的成绩指标无效。");
+  }
+  if (!Array.isArray(scores) || scores.length !== types.size ||
+      scores.some((item) => !types.delete(item?.type) || !Number.isFinite(item.score))) {
+    throw new Error("游戏成绩必须为房间的每项结算规则提供一个有效数值。");
+  }
+  return postCommunityApi(
+    room,
+    "/games/room/result",
+    authToken,
+    {
+      group_id: room.groupId,
+      game_id: room.gameId,
+      chat_room_id: room.chatRoomId,
+      completed: "true",
+      scores: JSON.stringify(scores.map(({ type, score }) => ({ type, score }))),
+    },
+    signal,
+    log,
+    {
+      httpError: "成绩提交请求失败",
+      invalidFormat: "服务器返回的成绩提交响应格式无效。",
+      codeError: "成绩提交失败",
+      useServerMsg: true,
+    },
+  );
+}
+
+export function primaryResultRule(rules) {
+  return Array.isArray(rules)
+    ? rules.filter((rule) => typeof rule?.rule_code === "string")
+      .reduce((first, rule) => !first || (rule.priority_weight ?? 0) < (first.priority_weight ?? 0) ? rule : first, undefined)
+    : undefined;
+}
+
+export function resultRuleUnit(rule) {
+  try {
+    const unit = JSON.parse(rule?.rule_config)?.unit;
+    return typeof unit === "string" && unit.trim() ? unit.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function resolveCommunityWsUrl(room, wsUrl, pageUrl) {
   const base = pageUrl ? new URL(pageUrl) : room.endpoint;
   if (wsUrl === undefined) {
@@ -208,7 +258,7 @@ export function matchesCommunityRoomEvent(room, eventData) {
     eventData.chat_room_id === room.chatRoomId;
 }
 
-export function communitySettlementFromResult(resultData, round) {
+export function communitySettlementFromResult(resultData, round, roomRules) {
   const players = round.players;
   const status = resultData?.status;
   const resultPlayers = Array.isArray(resultData?.players) ? resultData.players : [];
@@ -224,10 +274,8 @@ export function communitySettlementFromResult(resultData, round) {
     };
   }
 
-  const rules = Array.isArray(resultData?.result_rules)
-    ? [...resultData.result_rules].sort((a, b) => (a?.priority_weight ?? 0) - (b?.priority_weight ?? 0))
-    : [];
-  const primaryCode = rules[0]?.rule_code;
+  const rule = primaryResultRule(resultData?.result_rules) ?? primaryResultRule(roomRules);
+  const primaryCode = rule?.rule_code;
 
   function scoreFor(player) {
     if (!player) return "—";
@@ -253,6 +301,7 @@ export function communitySettlementFromResult(resultData, round) {
     players,
     localSlot: round.localSlot,
     scores: [scoreFor(players[0]), scoreFor(players[1])],
+    scoreUnit: resultRuleUnit(rule),
     winnerSlot,
   };
 }

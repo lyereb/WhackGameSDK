@@ -1,6 +1,6 @@
 # 网页游戏 SDK 接入指南
 
-适用版本 0.1.0。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
+适用版本 0.1.1。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
 
 ## 本地体验
 
@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.0.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.1.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -55,7 +55,7 @@ sdk.start();
 
 ### 社群 PK 房间信息
 
-社群 PK 页面链接示例为 `https://game.example.com/index.html?id=G_123456&group_id=0&game_id=31`。SDK 从链接的 `id` 读取聊天室 ID，并以 `chat_room_id` 写入 HTTP 表单。链接中的 `game_id` 同时用作 SDK 的游戏 ID。群 ID `0` 表示外部场次。
+社群 PK 页面链接示例为 `https://game.example.com/index.html?chat_room_id=G_123456&group_id=0&game_id=31`。SDK 支持开局卡片的 `chat_room_id` 和既有链接的 `id`，并以 `chat_room_id` 写入 HTTP 表单。链接中的 `game_id` 同时用作 SDK 的游戏 ID。群 ID `0` 表示外部场次。
 
 SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Bearer JWT，向 `/games/room/info` 发送表单 POST 请求。表单携带 `group_id`、`game_id` 和 `chat_room_id`。API 默认使用网页同源地址。跨域 API 可在 `sdk.config.json` 中设置 `"roomApiBaseUrl": "https://api.example.com"`，指向部署环境的实际 API 主机，服务端需允许游戏网页来源和 `Authorization` 请求头。社群 PK 模式可独立运行，此时初始化可省略 `transport`。
 
@@ -69,6 +69,11 @@ SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Beare
 - 房主点击「开始对战」时，若宿主未自定义 `lobby.onAction`，SDK 自动调用 `POST /games/room/start`；收到 WIM 聊天室的 `game_start` 广播后，全体已报名玩家共同调用 `game.start(...)` 进入 PK 玩法。
 
 可以用 `sdk.getRoomInfo()` 读取已加载的房间数据，其中包含 `creator` 与 `result_rules`。请求失败会显示大厅提示，并通过 `onError(error, "fetchRoomInfo")` 或 `onError(error, "lobbyAction")` 上报。页面销毁会取消未完成的请求并清除房间登录凭证。
+
+社群 PK 的玩法结束时调用 `context.finish({ scores: [{ type: "MAX_SCORE", score: 920 }] })`。
+游戏需要按规则计算成绩，SDK 会核对每项 `result_rules[].rule_code` 都有对应的数值，然后使用当前玩家的 JWT
+向 `POST /games/room/result` 提交 `completed=true` 和 `scores`。提交失败会在等待页显示错误并允许重试。
+等待页展示本人成绩，最终成绩和胜负来自 WIM 的 `whackgroup:game_pk_result` 广播。
 
 大厅右上角的「日志」用于测试，显示 SDK 房间 HTTP 请求与响应、传输层连接状态以及收发消息。日志保存在当前页面内存中，最多保留 100 条，可以在弹窗中清空。登录令牌和密码等字段会隐藏。
 
@@ -171,7 +176,7 @@ sdk.updateLobby({
 
 1. 调用 `sdk.start()` 后，SDK 显示大厅并建立连接。每次连接成功后都会发送 `game.join`，携带当前游戏的 `gameId`。
 2. 服务器发来匹配的 `round.start` 后，SDK 创建本局专用容器并调用 `game.start(context)`。游戏在此回调中进入自己的固定玩法或关卡，可从 `context.payload` 读取本局参数。
-3. 游戏达到本地结束条件时调用 `context.finish(data)`。服务端也可用 `round.forceEnd` 结束当前局。SDK 在两条路径上都会停止游戏并展示等待结算页。本地结束会发送 `round.finish`，其中 `data` 由游戏定义。
+3. 游戏达到本地结束条件时调用 `context.finish(data)`。服务端也可用 `round.forceEnd` 结束当前局。SDK 在两条路径上都会停止游戏并展示等待结算页。使用自定义传输时，本地结束会发送 `round.finish`，其中 `data` 由游戏定义；社群 PK 使用上面的成绩提交方式。
 4. SDK 收到当前局的双人结算消息后更新页面。最终结果先于结束信号到达时，SDK 会先停止游戏再显示结果。玩家点击「退出游戏」后离开本局，默认回到大厅。
 
 `game.start(context)` 的参数包括 `container`、`gameId`、`roundId`、`payload`、`signal`、`finish(data)` 和 `send(type, payload)`。本局首次调用 `finish` 返回 `true`，结束后的调用返回 `false`。如果玩法初始化抛错或返回的 Promise 拒绝，SDK 会报告错误、停止本局并向服务器发送原因 `game-error`，随后等待结算。

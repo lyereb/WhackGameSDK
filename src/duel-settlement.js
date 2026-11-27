@@ -14,7 +14,7 @@ const uploadLabels = {
 };
 
 export function createDuelSettlement(element, { title, iconUrl, actions, result }) {
-  const { status, players, localSlot, scores, winnerSlot, summary } = result;
+  const { status, players, localSlot, scores, winnerSlot, summary, scoreUnit } = result;
   const panel = element("section", "whack-settlement");
   panel.dataset.status = status;
   const body = element("div", "whack-settlement-body");
@@ -32,6 +32,9 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
   const feedback = element("p", "whack-settlement-feedback");
   feedback.setAttribute("role", "status");
   feedback.hidden = true;
+  const submission = element("p", "whack-settlement-feedback");
+  submission.setAttribute("role", "status");
+  submission.hidden = true;
   const buttons = element("div", "whack-settlement-buttons");
 
   function playerCard(slot) {
@@ -57,9 +60,10 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
     card.append(portrait, element("p", "whack-settlement-player-id", player?.name || player?.id || "玩家身份未知"));
     if (status !== "closed" && !summary) {
       const score = element("dl", "whack-settlement-score");
+      const value = scores[slot];
       score.append(
         element("dt", null, slot === localSlot ? "你的得分" : "对手得分"),
-        element("dd", null, scores[slot] ?? "—"),
+        element("dd", null, Number.isFinite(value) && scoreUnit ? `${value} ${scoreUnit}` : value ?? "—"),
       );
       card.append(score);
     }
@@ -90,11 +94,17 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
 
   const upload = status === "closed" || summary ? null
     : button("whack-settlement-button whack-settlement-upload", uploadLabels.unavailable, actions.uploadSettlement);
-  if (upload) buttons.append(upload);
+  const retry = status === "waiting" && actions.retryCommunitySubmission
+    ? button("whack-settlement-button whack-settlement-upload", "重试提交", actions.retryCommunitySubmission)
+    : null;
+  if (retry) {
+    retry.hidden = true;
+    buttons.append(retry);
+  } else if (upload) buttons.append(upload);
   buttons.append(button(
     "whack-settlement-button whack-settlement-exit", summary ? "返回大厅" : "退出游戏", actions.exitSettlement,
   ));
-  footer.append(feedback, buttons);
+  footer.append(feedback, submission, buttons);
   const belowDeck = element("div", "whack-settlement-details");
   if (message.childElementCount) belowDeck.append(message);
   if (summary) {
@@ -124,6 +134,12 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
       upload.textContent = uploadLabels[value];
       feedback.textContent = failed ? "上传失败，请重试。" : "";
       feedback.hidden = !failed;
+    },
+    setCommunitySubmission(state, message) {
+      if (!retry) return;
+      retry.hidden = state !== "failed";
+      submission.hidden = false;
+      submission.textContent = state === "submitting" ? "正在提交成绩…" : message;
     },
   };
 }
