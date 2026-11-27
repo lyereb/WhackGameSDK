@@ -48,6 +48,7 @@ export function createSession({
   }
 
   function applyRoomInfo(info, playerId) {
+    if (roomInfo?.status >= 3 && info.status < roomInfo.status) return;
     updateLobby(communityLobbyState(info, playerId));
     view.updateRoomBranding?.({
       title: typeof info.game_info?.game_name === "string" ? info.game_info.game_name : undefined,
@@ -110,35 +111,36 @@ export function createSession({
       return;
     }
     if (event === "game_start") {
-      if (!matchesCommunityRoomEvent(room, data)) return;
+      if (phase !== "lobby" || !matchesCommunityRoomEvent(room, data) ||
+          startedRounds.has(room.chatRoomId) || roomInfo?.status >= 250) return;
       const isParticipant = lobbyState.players.some((player) => player?.id === localPlayerId);
       if (roomInfo) {
-        roomInfo = { ...roomInfo, status: Number.isInteger(data.status) ? data.status : 3 };
-        if (phase === "lobby") updateLobby(communityLobbyState(roomInfo, localPlayerId));
+        roomInfo = { ...roomInfo, status: 3 };
+        updateLobby(communityLobbyState(roomInfo, localPlayerId));
       }
-      if (phase === "lobby" && !isParticipant) {
-        view.setLobbyError("本局对战已开始。");
+      if (!isParticipant) {
+        startedRounds.add(room.chatRoomId);
+        view.showLobbyStarted?.();
         return;
       }
-      if (phase === "lobby" && !startedRounds.has(room.chatRoomId)) {
-        startRound({
-          roundId: room.chatRoomId,
-          payload: {
-            groupId: room.groupId,
-            gameId: room.gameId,
-            chatRoomId: room.chatRoomId,
-            status: data.status ?? 3,
-            roomInfo,
-            resultRules: roomInfo?.result_rules ?? [],
-          },
-        });
-      }
+      startRound({
+        roundId: room.chatRoomId,
+        payload: {
+          groupId: room.groupId,
+          gameId: room.gameId,
+          chatRoomId: room.chatRoomId,
+          status: 3,
+          roomInfo,
+          resultRules: roomInfo?.result_rules ?? [],
+        },
+      });
       return;
     }
     if (event === "whackgroup:game_pk_result") {
       if (!matchesCommunityRoomEvent(room, data)) return;
-      if (roomInfo && Number.isInteger(data?.status)) {
-        roomInfo = { ...roomInfo, status: data.status };
+      if (roomInfo) {
+        roomInfo = { ...roomInfo, status: Number.isInteger(data.status) ? data.status : 250 };
+        updateLobby(communityLobbyState(roomInfo, localPlayerId));
       }
       if (phase === "playing" || phase === "waiting") {
         applySettlement(communitySettlementFromResult(data, round, roomInfo?.result_rules));
@@ -164,9 +166,9 @@ export function createSession({
     clearLobbyAction();
     if (roomInfo) {
       roomInfo = { ...roomInfo, status: 254, locked: true };
+      updateLobby(communityLobbyState(roomInfo, localPlayerId));
     }
     if (phase === "lobby") {
-      if (roomInfo && localPlayerId) updateLobby(communityLobbyState(roomInfo, localPlayerId));
       view.setLobbyError("房间已释放。");
     } else if (phase === "playing" || phase === "waiting") {
       applySettlement({

@@ -65,6 +65,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     },
     setLobbyBusy: lobby.setBusy,
     setLobbyError: lobby.setError,
+    showLobbyStarted: lobby.showStarted,
     showGame() {
       const container = element("div", "whack-sdk-game");
       screen.dataset.screen = "playing";

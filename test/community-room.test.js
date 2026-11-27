@@ -95,6 +95,7 @@ test("room info sends authenticated form data and maps host, guest, seats and pe
     canJoin: false,
     canReady: true,
     canStart: false,
+    inProgress: false,
   });
 
   // Host seated in slot 1 with both seats filled: can start, cannot cancel apply.
@@ -109,6 +110,7 @@ test("room info sends authenticated form data and maps host, guest, seats and pe
     canJoin: false,
     canReady: false,
     canStart: true,
+    inProgress: false,
   });
 
   // Only host seated in slot 1 (seat 2 empty): host cannot start until both seats are filled, and cannot cancel.
@@ -133,6 +135,10 @@ test("room info sends authenticated form data and maps host, guest, seats and pe
   assert.equal(lockedHost.canStart, false);
   const lockedGuest = communityLobbyState({ ...data, locked: true }, "10002");
   assert.equal(lockedGuest.canReady, false);
+  const startedRoom = communityLobbyState({ ...data, status: 3 }, "10003");
+  assert.equal(startedRoom.inProgress, true);
+  assert.equal(startedRoom.canJoin, false);
+  assert.equal(communityLobbyState({ ...data, status: 250 }, "10003").inProgress, false);
 
   await assert.rejects(fetchCommunityRoom(room, "fixture-token", "999"), /不匹配/);
   payload = { code: 404, msg: "unused", data: null };

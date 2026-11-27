@@ -341,5 +341,6 @@ export function communityLobbyState(info, playerId) {
     canJoin: open && !seated && players.some((player) => player === null),
     canReady: open && seated && !(isHost && ready),
     canStart: isHost && open && bothSeated,
+    inProgress: info.status === 3,
   };
 }

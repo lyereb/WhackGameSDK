@@ -23,12 +23,13 @@ function normalizePlayers(players) {
 
 export function normalizeLobbyState({
   players, localSlot = 0, isHost = true, canJoin = true, canReady = false, ready = false, canStart = false,
+  inProgress = false,
 }) {
   if (!isSlot(localSlot)) throw new TypeError("localSlot must be 0 or 1");
-  if ([isHost, canJoin, canReady, ready, canStart].some((value) => typeof value !== "boolean")) {
-    throw new TypeError("Lobby permissions and ready state must be booleans");
+  if ([isHost, canJoin, canReady, ready, canStart, inProgress].some((value) => typeof value !== "boolean")) {
+    throw new TypeError("Lobby permissions and status must be booleans");
   }
-  return { players: normalizePlayers(players), localSlot, isHost, canJoin, canReady, ready, canStart };
+  return { players: normalizePlayers(players), localSlot, isHost, canJoin, canReady, ready, canStart, inProgress };
 }
 
 export function normalizeSettlement(payload, round) {

@@ -110,8 +110,29 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   const error = element("p", "whack-duel-error");
   error.setAttribute("role", "alert");
   error.hidden = true;
-  details.append(controls, error);
+  const startedLabel = "游戏已开始";
+  const matchStatus = element("p", "whack-duel-match-status");
+  matchStatus.setAttribute("role", "status");
+  matchStatus.hidden = true;
+  details.append(controls, matchStatus, error);
   layout.append(hero, lineup, details);
+
+  const startedDialog = element("dialog", "whack-duel-started-dialog");
+  startedDialog.setAttribute("aria-label", startedLabel);
+  const content = element("div", "whack-duel-started-content");
+  const closeNotice = element("button", "whack-duel-cta whack-duel-started-close", "知道了");
+  closeNotice.type = "button";
+  closeNotice.addEventListener("click", () => startedDialog.close());
+  startedDialog.addEventListener("click", (event) => {
+    if (event.target !== startedDialog) return;
+    const { left, right, top, bottom } = startedDialog.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+      startedDialog.close();
+    }
+  });
+  content.append(element("h2", null, startedLabel), closeNotice);
+  startedDialog.append(content);
+  lobby.append(startedDialog);
 
   function updateControls() {
     lobby.dataset.role = state.isHost ? "host" : "guest";
@@ -119,7 +140,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
       const player = state.players[slot];
       const cancelable = canCancelSeat(slot);
       const joinable = state.canJoin && !player;
-      join.disabled = busy || !canAct || (!joinable && !cancelable);
+      join.disabled = busy || !canAct || state.inProgress || (!joinable && !cancelable);
       if (cancelable) {
         join.dataset.cancelable = "true";
         join.setAttribute("title", "点击头像取消报名");
@@ -131,7 +152,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
         ready.textContent = communityRoom ? "已报名" : "已准备";
       }
     }
-    const hideReady = (state.isHost && state.ready && !state.canReady) ||
+    const hideReady = state.inProgress || (state.isHost && state.ready && !state.canReady) ||
       (!state.isHost && !state.ready && !state.canReady);
     readyButton.hidden = hideReady;
     readyButton.disabled = busy || !canAct || !state.canReady || hideReady;
@@ -139,8 +160,8 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     readyButton.textContent = state.ready
       ? (communityRoom ? "取消报名" : "取消准备")
       : (communityRoom ? "报名" : "准备");
-    startButton.hidden = !state.isHost;
-    startButton.disabled = busy || !canAct || !state.isHost || !state.canStart || !state.players.every(Boolean);
+    startButton.hidden = state.inProgress || !state.isHost;
+    startButton.disabled = busy || !canAct || startButton.hidden || !state.canStart || !state.players.every(Boolean);
     const visibleCount = Number(!readyButton.hidden) + Number(!startButton.hidden);
     controls.dataset.count = String(visibleCount);
     controls.hidden = visibleCount === 0;
@@ -197,6 +218,13 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     update(nextState) {
       state = nextState;
       renderPlayers();
+      const label = state.inProgress ? startedLabel : "";
+      if (matchStatus.textContent !== label) matchStatus.textContent = label;
+      matchStatus.hidden = !state.inProgress;
+      if (!state.inProgress && startedDialog.open) startedDialog.close();
+    },
+    showStarted() {
+      if (startedDialog.isConnected && !startedDialog.open) startedDialog.showModal();
     },
     setBusy(value) {
       busy = value;

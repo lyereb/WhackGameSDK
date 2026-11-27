@@ -449,6 +449,7 @@ test("community PK syncs seats and start, submits each player's score, and displ
         setLobbyBusy(busy) { screen.lobbyBusy = busy; },
         setLobbyError(message) { screen.lobbyError = message; },
         showGame() { screen.phase = "playing"; return {}; },
+        showLobbyStarted() { screen.startedNotices = (screen.startedNotices ?? 0) + 1; },
         showSettlement(result) { screen.settlement = result; },
         setCommunitySubmission(state, message) { screen.submission = { state, message }; },
         setSettlementUpload() {},
@@ -496,7 +497,13 @@ test("community PK syncs seats and start, submits each player's score, and displ
   assert.equal(guest.started.length, 1);
   assert.equal(spectator.screen.phase, "lobby");
   assert.equal(spectator.started.length, 0);
-  assert.equal(spectator.screen.lobbyError, "本局对战已开始。");
+  assert.equal(spectator.screen.startedNotices, 1);
+  assert.equal(spectator.screen.lobby.inProgress, true);
+  assert.equal(spectator.screen.lobby.canJoin, false);
+  assert.equal(host.screen.startedNotices, undefined);
+  assert.equal(guest.screen.startedNotices, undefined);
+  broadcastEvent("game_start", { group_id: 10001, game_id: 12, chat_room_id: "G_123456", status: 3 });
+  assert.equal(spectator.screen.startedNotices, 1);
 
   // No redundant /games/room/info calls were made while WIM was joined.
   assert.equal(requests.filter((r) => r.path === "/games/room/info").length, 3);
@@ -515,6 +522,7 @@ test("community PK syncs seats and start, submits each player's score, and displ
     assert.deepEqual(client.screen.settlement.scores, [650, 720]);
     assert.equal(client.screen.settlement.winnerSlot, 1);
   }
+  assert.equal(spectator.screen.lobby.inProgress, false);
   assert.deepEqual(requests.filter((r) => r.path === "/games/room/result").map(({ userId, params }) => ({
     userId, ...params, scores: JSON.parse(params.scores),
   })), [650, 650, 720].map((score) => ({
