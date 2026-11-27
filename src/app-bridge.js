@@ -1,3 +1,5 @@
+import { scanAppBridges } from "./bridge-diagnostics.js";
+
 const channelName = "whackGameBridge";
 let nextRequestId = 0;
 
@@ -226,6 +228,9 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
         if (error instanceof AppInitError) return { ok: false, code: error.code, message: error.message };
         return { ok: false, code: "call_failed", message: "读取 App 登录桥时发生错误。" };
       }
+    },
+    scanBridges() {
+      return scanAppBridges(host, document.URL);
     },
     destroy() {
       host?.removeEventListener("load", checkHost);

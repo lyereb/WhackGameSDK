@@ -38,8 +38,10 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     const log = element("pre", "whack-duel-log-content");
     const tools = element("div", "whack-duel-debug-actions");
     const inspect = button("whack-duel-log-close", "调用 JSQueryInitInfo", { type: "inspectAppUser" });
+    const scan = button("whack-duel-log-close", "扫描原生桥", { type: "scanBridges" });
     inspect.addEventListener("click", () => { log.scrollTop = log.scrollHeight; });
-    tools.append(inspect);
+    scan.addEventListener("click", () => { log.scrollTop = log.scrollHeight; });
+    tools.append(inspect, scan);
     const logHeading = element("h3", "whack-duel-log-heading", "服务器通信日志");
     const clear = element("button", "whack-duel-log-clear", "清空日志");
     clear.type = "button";

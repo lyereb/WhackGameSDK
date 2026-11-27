@@ -345,6 +345,11 @@ export function createSession({
       if (result) trafficLog?.write(result.ok ? "JSQueryInitInfo 调用成功" : "JSQueryInitInfo 调用失败", result);
       return;
     }
+    if (action.type === "scanBridges") {
+      const result = appUser?.scanBridges?.();
+      if (result) trafficLog?.write(result.bridges.length ? "原生桥扫描结果" : "未发现原生桥对象", result);
+      return;
+    }
     const windowAction = action.type === "minimize" || action.type === "exit";
     const useCommunityHandler = !windowAction && !lobby.onAction && Boolean(room);
     const handler = windowAction

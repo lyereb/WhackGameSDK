@@ -175,6 +175,30 @@ test("invalid App responses report a sanitized error while browser mode stays qu
   browser.destroy();
 });
 
+test("bridge scan lists non-enumerable and nested objects without invoking methods or getters", () => {
+  const neverCall = () => assert.fail("Bridge scan invoked a function");
+  const host = {
+    webkit: { messageHandlers: { nativeLogin: { postMessage: neverCall } } },
+    chrome: { webview: { postMessage: neverCall } },
+    unrelated: { user: "private-user" },
+    Android: Object.create({ requestLogin: neverCall }),
+  };
+  Object.defineProperty(host, "WKWebViewJavascriptBridge", {
+    value: { JSQueryInitInfo: neverCall, secret: "private-value" },
+  });
+  Object.defineProperty(host, "LazyBridge", { get: neverCall });
+  const report = createAppUserReader({ defaultView: host, URL: "https://game.example/room?secret=private-url" }).scanBridges();
+  assert.equal(report.origin, "https://game.example");
+  assert.deepEqual(report.bridges, [
+    { path: "window.WKWebViewJavascriptBridge", type: "object", methods: ["JSQueryInitInfo"] },
+    { path: "window.webkit.messageHandlers.nativeLogin", type: "object", methods: ["postMessage"] },
+    { path: "window.chrome.webview", type: "object", methods: ["postMessage"] },
+    { path: "window.Android", type: "object", methods: ["requestLogin"] },
+    { path: "window.LazyBridge", type: "accessor" },
+  ]);
+  assert.doesNotMatch(JSON.stringify(report), /unrelated|private-/);
+});
+
 test("browser guest entry waits until load and is called only once", () => {
   const host = new EventTarget();
   const reader = createAppUserReader({ defaultView: host, readyState: "loading" });
