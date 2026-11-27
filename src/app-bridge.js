@@ -123,11 +123,15 @@ class AppInitError extends Error {
   }
 }
 
-function readAppInitUser(bridge) {
-  if (!bridge) throw new AppInitError("bridge_missing", "页面未检测到 WKWebViewJavascriptBridge。");
-  if (typeof bridge.JSQueryInitInfo !== "function") {
-    throw new AppInitError("method_missing", "App 未提供 JSQueryInitInfo 方法。");
+function findAppInitBridge(host) {
+  for (const name of ["WKWebViewJavascriptBridge", "Android"]) {
+    const bridge = host?.[name];
+    if (typeof bridge?.JSQueryInitInfo === "function") return { bridge, path: `window.${name}` };
   }
+  return undefined;
+}
+
+function readAppInitUser(bridge) {
   let response;
   try {
     response = bridge.JSQueryInitInfo();
@@ -168,8 +172,8 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
 
   function read() {
     if (!callbacks || queried) return;
-    const bridge = host?.WKWebViewJavascriptBridge;
-    if (typeof bridge?.JSQueryInitInfo !== "function") return;
+    const target = findAppInitBridge(host);
+    if (!target) return;
 
     queried = true;
     host.removeEventListener("load", checkHost);
@@ -178,7 +182,7 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
     let roomToken;
     let imToken;
     try {
-      const user = readAppInitUser(bridge);
+      const user = readAppInitUser(target.bridge);
       nextProfile = appProfile(user);
       if (readRoomToken) {
         roomToken = text(user.auth_token);
@@ -196,7 +200,7 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
   function checkHost() {
     if (!callbacks) return;
     read();
-    if (!callbacks || queried || guestNotified || host?.WKWebViewJavascriptBridge ||
+    if (!callbacks || queried || guestNotified || host?.WKWebViewJavascriptBridge || host?.Android ||
       appBridge?.available || findNativeChannel(host)) return;
     guestNotified = true;
     callbacks.onGuestRequired?.();
@@ -215,17 +219,27 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
       return profile;
     },
     inspect() {
+      let target;
       try {
-        const user = readAppInitUser(host?.WKWebViewJavascriptBridge);
+        target = findAppInitBridge(host);
+        if (!target) {
+          if (host?.WKWebViewJavascriptBridge || host?.Android) {
+            throw new AppInitError("method_missing", "App 未提供 JSQueryInitInfo 方法。");
+          }
+          throw new AppInitError("bridge_missing", "页面未检测到 WKWebViewJavascriptBridge 或 Android 原生桥。");
+        }
+        const user = readAppInitUser(target.bridge);
         const { id, nickname, avatarUrl } = appProfile(user);
         return {
-          ok: true, id, nickname,
+          ok: true, bridge: target.path, id, nickname,
           hasAvatar: Boolean(avatarUrl),
           hasHttpCredential: Boolean(text(user.auth_token)),
           hasWimCredential: Boolean(text(user.im_token)),
         };
       } catch (error) {
-        if (error instanceof AppInitError) return { ok: false, code: error.code, message: error.message };
+        if (error instanceof AppInitError) {
+          return { ok: false, bridge: target?.path, code: error.code, message: error.message };
+        }
         return { ok: false, code: "call_failed", message: "读取 App 登录桥时发生错误。" };
       }
     },

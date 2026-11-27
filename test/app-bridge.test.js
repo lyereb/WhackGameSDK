@@ -144,6 +144,26 @@ test("community room mode reads both auth_token and im_token from JSQueryInitInf
   reader.destroy();
 });
 
+test("Android login reads both credentials through window.Android when the legacy method is absent", () => {
+  const host = Object.assign(new EventTarget(), { WKWebViewJavascriptBridge: {} });
+  const bridge = host.Android = {
+    JSQueryInitInfo(...args) {
+      assert.equal(this, bridge);
+      assert.deepEqual(args, []);
+      return JSON.stringify({ user: { user_id: "20001", auth_token: "http-fixture", im_token: "wim-fixture" } });
+    },
+  };
+  const received = [];
+  const reader = createAppUserReader({ defaultView: host, readyState: "complete" }, undefined, true);
+  reader.start({ onUser: (...args) => received.push(args), onGuestRequired: assert.fail, onError: assert.fail });
+  assert.deepEqual(received, [[{ id: "20001", nickname: "", avatarUrl: "" }, "http-fixture", "wim-fixture"]]);
+  assert.deepEqual(reader.inspect(), {
+    ok: true, bridge: "window.Android", id: "20001", nickname: "",
+    hasAvatar: false, hasHttpCredential: true, hasWimCredential: true,
+  });
+  reader.destroy();
+});
+
 test("players are read when the bridge is available on page load", () => {
   const host = new EventTarget();
   const users = [];
@@ -227,7 +247,7 @@ test("debug queries the current native bridge and only returns profile and crede
     } });
   };
   assert.deepEqual(reader.inspect(), {
-    ok: true, id: "20001", nickname: "测试玩家", hasAvatar: true,
+    ok: true, bridge: "window.WKWebViewJavascriptBridge", id: "20001", nickname: "测试玩家", hasAvatar: true,
     hasHttpCredential: true, hasWimCredential: false,
   });
   assert.equal(reader.get(), null);

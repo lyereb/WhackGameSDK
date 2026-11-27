@@ -1,6 +1,6 @@
 # JSQueryInitInfo 原生用户数据字段
 
-`window.WKWebViewJavascriptBridge.JSQueryInitInfo()` 无参数调用时同步返回 JSON 字符串。解析后的顶层包含 `client` 和 `user` 两个对象。以下类型来自已收到的返回结构，字段必填性、状态枚举和时间单位以原生及服务端协议为准。
+`JSQueryInitInfo()` 可以挂在 `window.WKWebViewJavascriptBridge` 或 `window.Android` 上，SDK 无参数调用并读取同步返回的 JSON 字符串。解析后的顶层包含 `client` 和 `user` 两个对象。以下类型来自已收到的返回结构，字段必填性、状态枚举和时间单位以原生及服务端协议为准。
 
 ## SDK 提供的玩家资料
 

@@ -1,6 +1,6 @@
 # 网页游戏 SDK 接入指南
 
-适用版本 0.1.6。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
+适用版本 0.1.7。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
 
 ## 本地体验
 
@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.6.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.7.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -249,7 +249,7 @@ sdk.start();
 
 ### 读取现有 Android 桥的玩家信息
 
-如果 App 注入了 `window.WKWebViewJavascriptBridge.JSQueryInitInfo`，SDK 会在 `sdk.start()` 完成大厅和通信启动后，无参数调用该方法一次，解析同步返回的 JSON 字符串。若桥在启动时还未注入，SDK 会在页面 `load` 时再检查。此读取方式适用现有 App 的桥，可直接通过 `createGameSdk` 或 `createGameSdkFromConfig` 使用。
+SDK 支持 `window.WKWebViewJavascriptBridge.JSQueryInitInfo` 和 `window.Android.JSQueryInitInfo`，按上述顺序选择可用方法。在 `sdk.start()` 完成大厅和通信启动后，SDK 无参数调用该方法一次，解析同步返回的 JSON 字符串。若桥在启动时还未注入，SDK 会在页面 `load` 时再检查。调试面板使用同一选择顺序，并显示实际使用的桥。
 
 ```js
 const sdk = await createGameSdkFromConfig({
