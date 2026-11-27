@@ -116,6 +116,34 @@ test("existing App bridge is called once without arguments and only exposes the 
   assert.equal(reader.get(), null);
 });
 
+test("community room mode reads both auth_token and im_token from JSQueryInitInfo", () => {
+  const host = new EventTarget();
+  const captured = [];
+  host.WKWebViewJavascriptBridge = {
+    JSQueryInitInfo() {
+      return JSON.stringify({
+        user: {
+          user_id: "20001",
+          nick_name: "房主",
+          auth_token: "http-jwt",
+          im_token: "wim-jwt",
+        },
+      });
+    },
+  };
+  const reader = createAppUserReader({ defaultView: host, readyState: "complete" }, undefined, true);
+  reader.start({
+    onUser: (profile, authToken, imToken) => captured.push({ profile, authToken, imToken }),
+    onError: assert.fail,
+  });
+  assert.deepEqual(captured, [{
+    profile: { id: "20001", nickname: "房主", avatarUrl: "" },
+    authToken: "http-jwt",
+    imToken: "wim-jwt",
+  }]);
+  reader.destroy();
+});
+
 test("players are read when the bridge is available on page load", () => {
   const host = new EventTarget();
   const users = [];

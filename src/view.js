@@ -43,6 +43,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
       root.append(shell);
     },
     setConnection(state, canRetry = false) {
+      header.hidden = false;
       status.textContent = connectionLabels[state];
       status.dataset.connection = state;
       retry.hidden = state !== "closed" && !canRetry;

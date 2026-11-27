@@ -1,0 +1,483 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import test from "node:test";
+import { readCommunityRoom, resolveCommunityWsUrl } from "../src/community-room.js";
+import { createCommunityWimClient } from "../src/community-wim.js";
+import { createSession } from "../src/session.js";
+
+function createFakeWebSocketClass() {
+  const sockets = [];
+  class FakeWebSocket extends EventTarget {
+    static OPEN = 1;
+    static CLOSED = 3;
+    constructor(url) {
+      super();
+      this.url = url;
+      this.readyState = FakeWebSocket.OPEN;
+      this.sent = [];
+      this.closed = false;
+      sockets.push(this);
+    }
+    send(data) {
+      this.sent.push(JSON.parse(data));
+    }
+    close() {
+      if (this.closed) return;
+      this.closed = true;
+      this.readyState = FakeWebSocket.CLOSED;
+      this.dispatchEvent(new Event("close"));
+    }
+    receive(payload) {
+      this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(payload) }));
+    }
+  }
+  return { FakeWebSocket, sockets };
+}
+
+test("resolveCommunityWsUrl derives ws/wss from room endpoint and validates explicit roomWsUrl", () => {
+  const httpsRoom = readCommunityRoom(
+    "https://game.example.com/index.html?group_id=10001&game_id=12&id=G_123456",
+    "https://api.example.com",
+  );
+  assert.equal(resolveCommunityWsUrl(httpsRoom).href, "wss://api.example.com/ws");
+  assert.equal(
+    resolveCommunityWsUrl(httpsRoom, "wss://wim.example.com/ws", "https://game.example.com/").href,
+    "wss://wim.example.com/ws",
+  );
+  assert.throws(
+    () => resolveCommunityWsUrl(httpsRoom, "ws://wim.example.com:13001/ws", "https://game.example.com/"),
+    /requires WSS/,
+  );
+  assert.equal(
+    resolveCommunityWsUrl(httpsRoom, "ws://127.0.0.1:13001/ws", "https://game.example.com/").href,
+    "ws://127.0.0.1:13001/ws",
+  );
+  const httpRoom = readCommunityRoom("http://127.0.0.1:4173/?group_id=0&game_id=12&id=G_123456");
+  assert.equal(
+    resolveCommunityWsUrl(httpRoom, "ws://test-wim.internal:13001/ws", "http://127.0.0.1:4173/").href,
+    "ws://test-wim.internal:13001/ws",
+  );
+  assert.throws(() => resolveCommunityWsUrl(httpRoom, "https://wim.example.com/ws"), /ws: or wss:/);
+});
+
+test("WIM client joins room after connection.ready, parses nested events, and sends room.leave on disconnect", () => {
+  const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+  const statuses = [];
+  const events = [];
+  let joined = 0;
+  let released = 0;
+
+  const client = createCommunityWimClient({
+    url: "wss://wim.example.com/ws",
+    roomId: "G_123456",
+    playerId: "20001",
+    token: "wim-secret-jwt",
+    WebSocketImpl: FakeWebSocket,
+    onStatus: (status) => statuses.push(status),
+    onJoined: () => { joined += 1; },
+    onEvent: (event) => events.push(event),
+    onReleased: () => { released += 1; },
+    onError: assert.fail,
+  });
+
+  client.connect();
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0].url, "wss://wim.example.com/ws?token=wim-secret-jwt");
+  assert.deepEqual(statuses, ["connecting"]);
+
+  sockets[0].receive({ type: "connection.ready", payload: { user_id: 20001 } });
+  assert.deepEqual(sockets[0].sent, [{ type: "room.join", payload: { room_id: "G_123456" } }]);
+
+  sockets[0].receive({ type: "room.joined", payload: { room_id: "G_123456" } });
+  assert.equal(joined, 1);
+  assert.equal(client.joined, true);
+  assert.deepEqual(statuses, ["connecting", "open"]);
+
+  // Message for another room is ignored.
+  sockets[0].receive({
+    type: "message.created",
+    payload: {
+      message: {
+        room_id: "G_OTHER",
+        content: JSON.stringify({ event: "game_room_apply", data: JSON.stringify({ index: 2, user: { user_id: 20002 } }) }),
+      },
+    },
+  });
+  assert.equal(events.length, 0);
+
+  // Double-encoded JSON message for this room is decoded cleanly.
+  sockets[0].receive({
+    type: "message.created",
+    payload: {
+      message: {
+        id: "m-1",
+        room_id: "G_123456",
+        sender_id: 20001,
+        message_type: "custom",
+        content: JSON.stringify({
+          event: "game_room_apply",
+          data: JSON.stringify({ user: { user_id: 20002, nick_name: "用户A" }, index: 2, is_npc: false }),
+        }),
+      },
+    },
+  });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].event, "game_room_apply");
+  assert.deepEqual(events[0].data, { user: { user_id: 20002, nick_name: "用户A" }, index: 2, is_npc: false });
+
+  client.disconnect();
+  assert.deepEqual(sockets[0].sent.at(-1), { type: "room.leave", payload: { room_id: "G_123456" } });
+  assert.equal(client.status, "closed");
+  assert.equal(released, 0);
+});
+
+test("community session connects to WIM after room info, syncs live events, reconnects, and handles release", async (t) => {
+  const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+  let roomInfoCalls = 0;
+  let players = [{ index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } }];
+  const server = createServer(async (request, response) => {
+    for await (const chunk of request) void chunk;
+    if (request.url === "/games/room/info") {
+      roomInfoCalls += 1;
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+        code: 0,
+        msg: "",
+        data: {
+          group_id: 10001,
+          game_id: 12,
+          chat_room_id: "G_123456",
+          status: 1,
+          locked: false,
+          creator: { user_id: 20001, nick_name: "房主" },
+          user: { user_id: 20001 },
+          players,
+          game_info: { game_name: "猜猜乐" },
+          game_rule: "规则",
+          result_rules: [{ rule_code: "FASTEST_COMPLETION_TIME", priority_weight: 1, result_direction: 1 }],
+        },
+      }));
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const room = readCommunityRoom(`${origin}/?group_id=10001&game_id=12&id=G_123456`);
+  const screen = {};
+  const started = [];
+  const stopped = [];
+  let appCallbacks;
+  const session = createSession({
+    gameId: "12",
+    room,
+    roomWsUrl: new URL("ws://127.0.0.1:13001/ws"),
+    explicitRoomWsUrl: true,
+    webSocketImpl: FakeWebSocket,
+    game: {
+      start(context) { started.push(context); },
+      stop(detail) { stopped.push(detail); },
+    },
+    appUser: {
+      start(callbacks) { appCallbacks = callbacks; },
+      get() { return { id: "20001", nickname: "房主", avatarUrl: "" }; },
+      destroy() {},
+    },
+    view: {
+      mount(actions) { screen.actions = actions; },
+      setConnection(state) { screen.connection = state; },
+      setError(message) { screen.error = message; },
+      showLobby() { screen.phase = "lobby"; },
+      updateLobby(state) { screen.lobby = state; },
+      updateRoomBranding() {},
+      setLobbyBusy(busy) { screen.lobbyBusy = busy; },
+      setLobbyError(message) { screen.lobbyError = message; },
+      showGame() { screen.phase = "playing"; return {}; },
+      showSettlement(result) {
+        screen.phase = result.status === "waiting" ? "waiting" : "result";
+        screen.settlement = result;
+      },
+      setSettlementUpload() {},
+      destroy() { screen.phase = "destroyed"; },
+    },
+  });
+
+  session.start();
+  appCallbacks.onUser({ id: "20001", nickname: "房主", avatarUrl: "" }, "auth-jwt", "wim-jwt");
+  await new Promise((resolve) => setTimeout(resolve, 40));
+
+  // Room info loaded first, then WIM WebSocket connected automatically.
+  assert.equal(roomInfoCalls, 1);
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0].url, "ws://127.0.0.1:13001/ws?token=wim-jwt");
+  assert.equal(screen.connection, "connecting");
+  assert.equal(screen.lobby.canStart, false);
+
+  sockets[0].receive({ type: "connection.ready", payload: { user_id: 20001 } });
+  sockets[0].receive({ type: "room.joined", payload: { room_id: "G_123456" } });
+  assert.equal(screen.connection, "open");
+
+  // Live apply event fills seat 2 -> host start button becomes enabled immediately.
+  sockets[0].receive({
+    type: "message.created",
+    payload: {
+      message: {
+        room_id: "G_123456",
+        content: JSON.stringify({
+          event: "game_room_apply",
+          data: JSON.stringify({ user: { user_id: 20002, nick_name: "对手" }, index: 2, is_npc: false }),
+        }),
+      },
+    },
+  });
+  assert.equal(screen.lobby.players[1].id, "20002");
+  assert.equal(screen.lobby.players[1].name, "对手");
+  assert.equal(screen.lobby.canStart, true);
+
+  // Live unapply event clears seat 2 -> host start button disables again.
+  sockets[0].receive({
+    type: "message.created",
+    payload: {
+      message: {
+        room_id: "G_123456",
+        content: JSON.stringify({
+          event: "game_room_unapply",
+          data: JSON.stringify({ user: { user_id: 20002 } }),
+        }),
+      },
+    },
+  });
+  assert.equal(screen.lobby.players[1], null);
+  assert.equal(screen.lobby.canStart, false);
+
+  // Disconnect & reconnect triggers /games/room/info refresh after room.joined.
+  players = [
+    { index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } },
+    { index: 2, status: 1, user: { user_id: 20002, nick_name: "对手" } },
+  ];
+  sockets[0].close();
+  assert.equal(screen.connection, "closed");
+  assert.equal(session.reconnect(), true);
+  assert.equal(sockets.length, 2);
+  sockets[1].receive({ type: "connection.ready", payload: { user_id: 20001 } });
+  sockets[1].receive({ type: "room.joined", payload: { room_id: "G_123456" } });
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(roomInfoCalls, 2);
+  assert.equal(screen.lobby.players[1].id, "20002");
+  assert.equal(screen.lobby.canStart, true);
+
+  // game_start event enters game gameplay.
+  sockets[1].receive({
+    type: "message.created",
+    payload: {
+      message: {
+        room_id: "G_123456",
+        content: JSON.stringify({
+          event: "game_start",
+          data: JSON.stringify({ group_id: 10001, game_id: 12, chat_room_id: "G_123456", status: 3 }),
+        }),
+      },
+    },
+  });
+  assert.equal(screen.phase, "playing");
+  assert.equal(started.length, 1);
+  assert.equal(started[0].roundId, "G_123456");
+
+  // whackgroup:game_pk_result stops game and renders duel settlement.
+  sockets[1].receive({
+    type: "message.created",
+    payload: {
+      message: {
+        room_id: "G_123456",
+        content: JSON.stringify({
+          event: "whackgroup:game_pk_result",
+          data: JSON.stringify({
+            group_id: 10001,
+            game_id: 12,
+            chat_room_id: "G_123456",
+            status: 250,
+            forced: false,
+            winner_user_ids: [20001],
+            result_rules: [{ rule_code: "FASTEST_COMPLETION_TIME", priority_weight: 1, result_direction: 1 }],
+            players: [
+              { user_id: 20001, scores: [{ user_id: 20001, type: "FASTEST_COMPLETION_TIME", score: 12500 }] },
+              { user_id: 20002, scores: [{ user_id: 20002, type: "FASTEST_COMPLETION_TIME", score: 13800 }] },
+            ],
+          }),
+        }),
+      },
+    },
+  });
+  assert.equal(stopped.length, 1);
+  assert.equal(screen.phase, "result");
+  assert.equal(screen.settlement.status, "finished");
+  assert.deepEqual(screen.settlement.scores, [12500, 13800]);
+  assert.equal(screen.settlement.winnerSlot, 0);
+
+  // Return to lobby then receive room.released: cleans state and blocks reconnect.
+  await screen.actions.exitSettlement();
+  sockets[1].receive({ type: "room.released", payload: { room_id: "G_123456" } });
+  assert.equal(screen.lobbyError, "房间已释放。");
+  assert.equal(screen.lobby.canJoin, false);
+  assert.equal(screen.lobby.canStart, false);
+  assert.equal(session.reconnect(), false);
+  session.destroy();
+});
+
+test("multi-client community PK syncs HTTP apply/unapply/start via WIM broadcasts and starts gameplay only for participants", async (t) => {
+  const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+  const requests = [];
+  let players = [{ index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } }];
+  let roomStatus = 1;
+
+  function broadcastEvent(event, data) {
+    const envelope = {
+      type: "message.created",
+      payload: {
+        message: {
+          room_id: "G_123456",
+          sender_id: 20001,
+          message_type: "custom",
+          content: JSON.stringify({ event, data: JSON.stringify(data) }),
+        },
+      },
+    };
+    for (const socket of sockets) {
+      if (!socket.closed) socket.receive(envelope);
+    }
+  }
+
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    const params = Object.fromEntries(new URLSearchParams(body));
+    const userId = Number(request.headers.authorization.replace("Bearer token-", ""));
+    requests.push({ path: request.url, userId, params });
+    if (request.url === "/games/room/info") {
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+        code: 0,
+        msg: "",
+        data: {
+          group_id: 10001,
+          game_id: 12,
+          chat_room_id: "G_123456",
+          status: roomStatus,
+          locked: false,
+          creator: { user_id: 20001, nick_name: "房主" },
+          user: { user_id: userId },
+          players,
+          game_info: { game_name: "猜猜乐" },
+          game_rule: "规则",
+          result_rules: [{ rule_code: "MAX_SCORE", priority_weight: 1, result_direction: 2 }],
+        },
+      }));
+      return;
+    }
+    if (request.url === "/games/room/apply") {
+      if (params.status === "1") {
+        const user = { user_id: userId, nick_name: `玩家${userId}` };
+        players = [...players.filter((p) => p.user.user_id !== userId), { index: Number(params.index), status: 1, user }];
+        response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ code: 0, msg: "操作成功", data: null }));
+        broadcastEvent("game_room_apply", { user, index: Number(params.index), is_npc: false });
+      } else {
+        players = players.filter((p) => p.user.user_id !== userId);
+        response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ code: 0, msg: "操作成功", data: null }));
+        broadcastEvent("game_room_unapply", { user: { user_id: userId } });
+      }
+      return;
+    }
+    if (request.url === "/games/room/start") {
+      roomStatus = 3;
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ code: 0, msg: "游戏正式开启", data: {} }));
+      broadcastEvent("game_start", { group_id: 10001, game_id: 12, chat_room_id: "G_123456", status: 3 });
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const room = readCommunityRoom(`${origin}/?group_id=10001&game_id=12&id=G_123456`);
+
+  function createClient(userId, nickname) {
+    const screen = {};
+    const started = [];
+    let appCallbacks;
+    const session = createSession({
+      gameId: "12",
+      room,
+      roomWsUrl: new URL("ws://127.0.0.1:13001/ws"),
+      explicitRoomWsUrl: true,
+      webSocketImpl: FakeWebSocket,
+      game: { start(context) { started.push(context); }, stop() {} },
+      appUser: {
+        start(callbacks) { appCallbacks = callbacks; },
+        get() { return { id: String(userId), nickname, avatarUrl: "" }; },
+        destroy() {},
+      },
+      view: {
+        mount(actions) { screen.actions = actions; },
+        setConnection(state) { screen.connection = state; },
+        setError() {},
+        showLobby() { screen.phase = "lobby"; },
+        updateLobby(state) { screen.lobby = state; },
+        updateRoomBranding() {},
+        setLobbyBusy(busy) { screen.lobbyBusy = busy; },
+        setLobbyError(message) { screen.lobbyError = message; },
+        showGame() { screen.phase = "playing"; return {}; },
+        showSettlement() {},
+        setSettlementUpload() {},
+        destroy() { screen.phase = "destroyed"; },
+      },
+    });
+    session.start();
+    appCallbacks.onUser({ id: String(userId), nickname, avatarUrl: "" }, `token-${userId}`, `wim-${userId}`);
+    return { session, screen, started };
+  }
+
+  const host = createClient(20001, "房主");
+  const guest = createClient(20002, "挑战者");
+  const spectator = createClient(20003, "旁观者");
+  await new Promise((resolve) => setTimeout(resolve, 60));
+
+  assert.equal(sockets.length, 3);
+  [20001, 20002, 20003].forEach((uid, idx) => {
+    sockets[idx].receive({ type: "connection.ready", payload: { user_id: uid } });
+    sockets[idx].receive({ type: "room.joined", payload: { room_id: "G_123456" } });
+  });
+
+  // Guest clicks right empty seat (slot 1 -> index 2) to apply; WIM broadcasts to everyone.
+  await guest.screen.actions.lobbyAction({ type: "join", slot: 1 });
+  assert.equal(host.screen.lobby.players[1].id, "20002");
+  assert.equal(host.screen.lobby.canStart, true);
+  assert.equal(guest.screen.lobby.ready, true);
+  assert.equal(guest.screen.lobby.canReady, true);
+
+  // Guest clicks self avatar (dispatches ready) to cancel apply; WIM broadcasts to everyone.
+  await guest.screen.actions.lobbyAction({ type: "ready" });
+  assert.equal(host.screen.lobby.players[1], null);
+  assert.equal(host.screen.lobby.canStart, false);
+  assert.equal(guest.screen.lobby.ready, false);
+
+  // Guest re-applies to seat 2, then host clicks start.
+  await guest.screen.actions.lobbyAction({ type: "join", slot: 1 });
+  assert.equal(host.screen.lobby.canStart, true);
+
+  await host.screen.actions.lobbyAction({ type: "start" });
+  // Both host and guest receive game_start broadcast and enter gameplay together; spectator stays in lobby.
+  assert.equal(host.screen.phase, "playing");
+  assert.equal(guest.screen.phase, "playing");
+  assert.equal(host.started.length, 1);
+  assert.equal(guest.started.length, 1);
+  assert.equal(spectator.screen.phase, "lobby");
+  assert.equal(spectator.started.length, 0);
+  assert.equal(spectator.screen.lobbyError, "本局对战已开始。");
+
+  // No redundant /games/room/info calls were made while WIM was joined.
+  assert.equal(requests.filter((r) => r.path === "/games/room/info").length, 3);
+
+  host.session.destroy();
+  guest.session.destroy();
+  spectator.session.destroy();
+});

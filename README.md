@@ -57,9 +57,18 @@ sdk.start();
 
 社群 PK 页面链接示例为 `https://game.example.com/index.html?id=G_123456&group_id=0&game_id=31`。SDK 从链接的 `id` 读取聊天室 ID，并以 `chat_room_id` 写入 HTTP 表单。链接中的 `game_id` 同时用作 SDK 的游戏 ID。群 ID `0` 表示外部场次。
 
-SDK 在取得 App 用户资料后，用原生返回的登录令牌作为 Bearer JWT，向 `/games/room/info` 发送表单 POST 请求。表单携带 `group_id`、`game_id` 和 `chat_room_id`。API 默认使用网页同源地址。跨域 API 可在 `sdk.config.json` 中设置 `"roomApiBaseUrl": "https://api.example.com"`，指向部署环境的实际 API 主机，服务端需允许游戏网页来源和 `Authorization` 请求头。社群 PK 的房间查询可独立运行，此时初始化可省略 `transport`。
+SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Bearer JWT，向 `/games/room/info` 发送表单 POST 请求。表单携带 `group_id`、`game_id` 和 `chat_room_id`。API 默认使用网页同源地址。跨域 API 可在 `sdk.config.json` 中设置 `"roomApiBaseUrl": "https://api.example.com"`，指向部署环境的实际 API 主机，服务端需允许游戏网页来源和 `Authorization` 请求头。社群 PK 模式可独立运行，此时初始化可省略 `transport`。
 
-成功后，SDK 更新大厅的游戏名称、图标、规则和玩家席位，并按服务器的 `players[].status` 显示准备状态。可以用 `sdk.getRoomInfo()` 读取已加载的房间数据，其中包含 `result_rules`。请求失败会显示大厅提示，并通过 `onError(error, "fetchRoomInfo")` 上报。页面销毁会取消未完成的请求。
+获取房间信息成功后，SDK 会使用原生返回的 `im_token` 连接 WIM WebSocket 聊天室（默认推导自 API 主机的 `/ws`，也可在 `sdk.config.json` 或初始化参数中设置 `"roomWsUrl": "wss://wim.example.com/ws"` 或测试环境的 `"ws://<wim-host>:13001/ws"`）。握手收到 `connection.ready` 后自动发送 `room.join`，收到 `room.joined` 后实时处理 `game_room_apply`、`game_room_unapply`、`game_start`、`whackgroup:game_pk_result` 及 `room.released` 事件。断线重连重新加入聊天室后会自动再次调用 `/games/room/info` 恢复最新房间状态；销毁 SDK 时自动发送 `room.leave` 并断开连接。
+
+成功后，SDK 更新大厅的游戏名称、图标、规则和玩家席位，并按服务器的 `players[].status` 显示准备状态，同时根据 `creator.user_id` 区分房主与非房主：
+
+- 房主座位会标记「房主」（一般默认坐在左侧 1 号位），已报名后不可取消报名，不显示取消报名按钮，点击自己头像也不会取消。
+- 只有房主显示「开始对战」按钮；双人模式（`duel`）必须两个位置都坐满后才允许点击开始。
+- 非房主不显示「开始对战」按钮，可点击空位调用 `POST /games/room/apply` 报名，报名后可直接点击自己头像（或底部「取消报名」按钮）取消报名。
+- 房主点击「开始对战」时，若宿主未自定义 `lobby.onAction`，SDK 自动调用 `POST /games/room/start`；收到 WIM 聊天室的 `game_start` 广播后，全体已报名玩家共同调用 `game.start(...)` 进入 PK 玩法。
+
+可以用 `sdk.getRoomInfo()` 读取已加载的房间数据，其中包含 `creator` 与 `result_rules`。请求失败会显示大厅提示，并通过 `onError(error, "fetchRoomInfo")` 或 `onError(error, "lobbyAction")` 上报。页面销毁会取消未完成的请求并清除房间登录凭证。
 
 大厅右上角的「日志」用于测试，显示 SDK 房间 HTTP 请求与响应、传输层连接状态以及收发消息。日志保存在当前页面内存中，最多保留 100 条，可以在弹窗中清空。登录令牌和密码等字段会隐藏。
 
@@ -156,7 +165,7 @@ sdk.updateLobby({
 });
 ```
 
-每次更新传入包含两个席位的 `players`。空席使用 `null`，已占用席位使用带字符串 `id` 的玩家对象。 `avatarUrl` 和席位的 `ready` 可省略，头像缺失或加载失败时使用 ID 首字符。大厅状态的 `ready` 决定准备按钮显示「准备」或「取消准备」，`canReady` 和 `canStart` 由适配层提供。两席均有人且 `canStart` 为真时可申请开局。这里的操作和状态是 SDK 的本地接口，服务端协议确定后可由适配层进行映射。
+每次更新传入包含两个席位的 `players`。空席使用 `null`，已占用席位使用带字符串 `id` 的玩家对象。`name`、`avatarUrl`、席位的 `ready` 与 `isHost` 可省略；提供 `name` 时优先展示昵称，头像缺失或加载失败时使用名称或 ID 首字符。大厅状态的 `isHost`（默认为 `true`）控制是否显示「开始对战」按钮，非房主隐藏该按钮；`ready` 决定准备按钮显示「准备/报名」或「取消准备/取消报名」，房主已报名且 `canReady` 为 `false` 时隐藏取消按钮。两席均有人且 `isHost` 与 `canStart` 均为真时可申请开局。这里的操作和状态是 SDK 的本地接口，服务端协议确定后可由适配层进行映射。
 
 ## 游戏生命周期
 

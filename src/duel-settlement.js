@@ -54,7 +54,7 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
       card.dataset.outcome = won ? "win" : "loss";
       portrait.append(element("span", "whack-settlement-badge", won ? "胜" : "负"));
     }
-    card.append(portrait, element("p", "whack-settlement-player-id", player?.id ?? "玩家身份未知"));
+    card.append(portrait, element("p", "whack-settlement-player-id", player?.name || player?.id || "玩家身份未知"));
     if (status !== "closed" && !summary) {
       const score = element("dl", "whack-settlement-score");
       score.append(

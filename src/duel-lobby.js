@@ -51,6 +51,9 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   logo.append(icon);
   hero.append(logo, heading);
 
+  const communityRoom = Boolean(options.communityRoom);
+  const canAct = Boolean(options.onAction || communityRoom);
+
   const lineup = element("div", "whack-duel-lineup");
   const versus = element("div", "whack-duel-versus");
   const versusImage = element("img");
@@ -58,17 +61,36 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   versusImage.alt = "对战";
   versus.append(versusImage);
 
+  let state = normalizeLobbyState({ players: [null, null], isHost: !communityRoom });
+  let busy = false;
+
+  function canCancelSeat(slot) {
+    return communityRoom &&
+      !state.isHost &&
+      state.ready &&
+      state.canReady &&
+      slot === state.localSlot &&
+      Boolean(state.players[slot]);
+  }
+
   const seats = ["蓝方", "红方"].map((team, slot) => {
-    const join = button("whack-duel-seat", undefined, { type: "join", slot });
+    const join = element("button", "whack-duel-seat");
+    join.type = "button";
+    join.addEventListener("click", () => {
+      dispatch(canCancelSeat(slot) ? { type: "ready" } : { type: "join", slot });
+    });
     join.dataset.slot = String(slot);
     join.setAttribute("aria-label", `加入${team}`);
     const info = element("div", "whack-duel-player-info");
     info.dataset.slot = String(slot);
     info.setAttribute("role", "status");
     const id = element("span", "whack-duel-player-id");
-    const ready = element("span", "whack-duel-player-ready", "已准备");
-    info.append(id, ready);
-    return { join, info, id, ready, team };
+    const meta = element("div", "whack-duel-player-meta");
+    const host = element("span", "whack-duel-player-host", "房主");
+    const ready = element("span", "whack-duel-player-ready", communityRoom ? "已报名" : "已准备");
+    meta.append(host, ready);
+    info.append(id, meta);
+    return { join, info, id, meta, host, ready, team };
   });
   lineup.append(seats[0].join, versus, seats[1].join);
 
@@ -78,7 +100,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   details.append(roster);
 
   const controls = element("div", "whack-duel-controls");
-  const readyButton = button("whack-duel-cta whack-duel-ready", "准备", { type: "ready" });
+  const readyButton = button("whack-duel-cta whack-duel-ready", communityRoom ? "报名" : "准备", { type: "ready" });
   const startButton = button("whack-duel-cta whack-duel-start", "开始对战", { type: "start" });
   controls.append(readyButton, startButton);
   const rules = element("section", "whack-duel-rules");
@@ -91,30 +113,63 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   details.append(controls, error);
   layout.append(hero, lineup, details);
 
-  let state = normalizeLobbyState({ players: [null, null] });
-  let busy = false;
-
   function updateControls() {
-    for (const [slot, { join }] of seats.entries()) {
-      join.disabled = busy || !options.onAction || !state.canJoin || Boolean(state.players[slot]);
+    lobby.dataset.role = state.isHost ? "host" : "guest";
+    for (const [slot, { join, ready, team }] of seats.entries()) {
+      const player = state.players[slot];
+      const cancelable = canCancelSeat(slot);
+      const joinable = state.canJoin && !player;
+      join.disabled = busy || !canAct || (!joinable && !cancelable);
+      if (cancelable) {
+        join.dataset.cancelable = "true";
+        join.setAttribute("title", "点击头像取消报名");
+        join.setAttribute("aria-label", `取消${team}报名 ${player.name || player.id}`);
+        ready.textContent = "点击头像取消报名";
+      } else {
+        delete join.dataset.cancelable;
+        join.removeAttribute?.("title");
+        ready.textContent = communityRoom ? "已报名" : "已准备";
+      }
     }
-    readyButton.disabled = busy || !options.onAction || !state.canReady;
+    const hideReady = (state.isHost && state.ready && !state.canReady) ||
+      (!state.isHost && !state.ready && !state.canReady);
+    readyButton.hidden = hideReady;
+    readyButton.disabled = busy || !canAct || !state.canReady || hideReady;
     readyButton.setAttribute("aria-pressed", String(state.ready));
-    readyButton.textContent = state.ready ? "取消准备" : "准备";
-    startButton.disabled = busy || !options.onAction || !state.canStart || !state.players.every(Boolean);
+    readyButton.textContent = state.ready
+      ? (communityRoom ? "取消报名" : "取消准备")
+      : (communityRoom ? "报名" : "准备");
+    startButton.hidden = !state.isHost;
+    startButton.disabled = busy || !canAct || !state.isHost || !state.canStart || !state.players.every(Boolean);
+    const visibleCount = Number(!readyButton.hidden) + Number(!startButton.hidden);
+    controls.dataset.count = String(visibleCount);
+    controls.hidden = visibleCount === 0;
   }
 
   function renderPlayers() {
-    for (const [slot, { join, id, ready, team }] of seats.entries()) {
+    for (const [slot, { join, info, id, meta, host, ready, team }] of seats.entries()) {
       const player = state.players[slot];
-      id.textContent = player?.id ?? "等待玩家加入";
+      const label = player ? (player.name || player.id) : undefined;
+      id.textContent = label ?? "等待玩家加入";
+      host.hidden = !player?.isHost;
       ready.hidden = !player?.ready;
-      join.setAttribute("aria-label", player ? `${team}玩家 ${player.id}` : `加入${team}`);
+      meta.hidden = host.hidden && ready.hidden;
+      if (player?.isHost) {
+        join.dataset.host = "true";
+        info.dataset.host = "true";
+      } else {
+        delete join.dataset.host;
+        delete info.dataset.host;
+      }
+      join.setAttribute(
+        "aria-label",
+        player ? `${team}${player.isHost ? "房主" : "玩家"} ${label}` : `加入${team}`,
+      );
       join.replaceChildren();
       if (!player) continue;
       const avatar = element("span", "whack-duel-avatar");
       avatar.setAttribute("aria-hidden", "true");
-      avatar.append(element("span", undefined, Array.from(player.id.trim())[0].toUpperCase()));
+      avatar.append(element("span", undefined, Array.from(label.trim())[0].toUpperCase()));
       if (player.avatarUrl) {
         const image = element("img", "whack-duel-avatar-image");
         image.alt = "";

@@ -130,6 +130,7 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
     const current = callbacks;
     let nextProfile;
     let roomToken;
+    let imToken;
     try {
       const json = bridge.JSQueryInitInfo();
       if (typeof json !== "string") throw new TypeError("Expected a JSON string");
@@ -141,14 +142,17 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
         nickname: text(user.nick_name) || text(user.nickname),
         avatarUrl: text(user.head_img) || text(user.avatar),
       });
-      if (readRoomToken) roomToken = text(user.auth_token);
+      if (readRoomToken) {
+        roomToken = text(user.auth_token);
+        imToken = text(user.im_token);
+      }
     } catch {
       if (callbacks === current) current.onError(new Error("Could not read the App user profile"));
       return;
     }
     if (callbacks !== current) return;
     profile = nextProfile;
-    current.onUser(profile, roomToken);
+    current.onUser(profile, roomToken, imToken);
   }
 
   function checkHost() {

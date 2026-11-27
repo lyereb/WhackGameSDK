@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
-import { communityLobbyState, fetchCommunityRoom, readCommunityRoom } from "../src/community-room.js";
+import {
+  applyCommunityRoom, communityLobbyState, fetchCommunityRoom, readCommunityRoom, startCommunityRoom,
+} from "../src/community-room.js";
 
 test("community links use id for the chat room and keep IDs as decimal strings", () => {
   const origin = "https://game.example.com";
@@ -22,16 +24,17 @@ test("community links use id for the chat room and keep IDs as decimal strings",
   assert.throws(() => readCommunityRoom(url, "http://api.example.com"), /requires HTTPS/);
 });
 
-test("room info sends authenticated form data and maps seats from server indices and status", async (t) => {
+test("room info sends authenticated form data and maps host, guest, seats and permissions", async (t) => {
   const requests = [];
   const info = {
     group_id: 0,
     game_id: 31,
     chat_room_id: "G_test+room",
+    creator: { user_id: "10001", nick_name: "房主", head_img: "/avatars/blue.png" },
     user: { user_id: 10002 },
     players: [
       { index: 2, status: 1, user: { user_id: 10002, head_img: "/avatars/red.png" } },
-      { index: 1, status: 0, user: { user_id: "10001" } },
+      { index: 1, status: 1, user: { user_id: "10001", nick_name: "房主", head_img: "/avatars/blue.png" } },
     ],
     status: 1,
     locked: false,
@@ -69,20 +72,118 @@ test("room info sends authenticated form data and maps seats from server indices
     params: { group_id: "0", game_id: "31", chat_room_id: "G_test+room" },
   });
   assert.deepEqual(data.result_rules, info.result_rules);
+
+  // Non-host seated in slot 2: no start permission, can cancel apply, cannot join another seat.
   assert.deepEqual(communityLobbyState(data, "10002"), {
     players: [
-      { id: "10001", avatarUrl: undefined, ready: false },
-      { id: "10002", avatarUrl: "/avatars/red.png", ready: true },
+      { id: "10001", name: "房主", avatarUrl: "/avatars/blue.png", ready: true, isHost: true },
+      { id: "10002", avatarUrl: "/avatars/red.png", ready: true, isHost: false },
     ],
     localSlot: 1,
+    isHost: false,
     ready: true,
-    canJoin: true,
+    canJoin: false,
+    canReady: true,
+    canStart: false,
   });
-  assert.equal(communityLobbyState({ ...data, locked: true }, "10002").canJoin, false);
+
+  // Host seated in slot 1 with both seats filled: can start, cannot cancel apply.
+  assert.deepEqual(communityLobbyState(data, "10001"), {
+    players: [
+      { id: "10001", name: "房主", avatarUrl: "/avatars/blue.png", ready: true, isHost: true },
+      { id: "10002", avatarUrl: "/avatars/red.png", ready: true, isHost: false },
+    ],
+    localSlot: 0,
+    isHost: true,
+    ready: true,
+    canJoin: false,
+    canReady: false,
+    canStart: true,
+  });
+
+  // Only host seated in slot 1 (seat 2 empty): host cannot start until both seats are filled, and cannot cancel.
+  const waitingForOpponent = { ...data, players: [info.players[1]] };
+  const hostWaiting = communityLobbyState(waitingForOpponent, "10001");
+  assert.equal(hostWaiting.isHost, true);
+  assert.equal(hostWaiting.localSlot, 0);
+  assert.equal(hostWaiting.canStart, false);
+  assert.equal(hostWaiting.canReady, false);
+  assert.equal(hostWaiting.canJoin, false);
+
+  // Non-host not yet seated while seat 2 is open: can join seat 2, cannot start, cannot cancel.
+  const guestJoining = communityLobbyState(waitingForOpponent, "10002");
+  assert.equal(guestJoining.isHost, false);
+  assert.equal(guestJoining.canJoin, true);
+  assert.equal(guestJoining.canReady, false);
+  assert.equal(guestJoining.canStart, false);
+
+  // Locked room disables join, ready/cancel, and start.
+  const lockedHost = communityLobbyState({ ...data, locked: true }, "10001");
+  assert.equal(lockedHost.canJoin, false);
+  assert.equal(lockedHost.canStart, false);
+  const lockedGuest = communityLobbyState({ ...data, locked: true }, "10002");
+  assert.equal(lockedGuest.canReady, false);
 
   await assert.rejects(fetchCommunityRoom(room, "fixture-token", "999"), /不匹配/);
   payload = { code: 404, msg: "unused", data: null };
   await assert.rejects(fetchCommunityRoom(room, "fixture-token", "10002"), /错误码 404/);
   status = 401;
   await assert.rejects(fetchCommunityRoom(room, "fixture-token", "10002"), /HTTP 401/);
+});
+
+test("community apply and start requests send form data and surface server errors", async (t) => {
+  const requests = [];
+  let status = 200;
+  let payload = { code: 0, msg: "操作成功", data: null };
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    requests.push({
+      method: request.method,
+      path: request.url,
+      authorization: request.headers.authorization,
+      params: Object.fromEntries(new URLSearchParams(body)),
+    });
+    response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(payload));
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const room = readCommunityRoom(`${origin}/?group_id=10001&game_id=12&id=G_123456`);
+
+  await applyCommunityRoom(room, "fixture-token", { index: 2, status: 1 });
+  assert.deepEqual(requests[0], {
+    method: "POST",
+    path: "/games/room/apply",
+    authorization: "Bearer fixture-token",
+    params: {
+      group_id: "10001", game_id: "12", chat_room_id: "G_123456", index: "2", status: "1", is_npc: "false",
+    },
+  });
+
+  await applyCommunityRoom(room, "fixture-token", { index: 2, status: 0 });
+  assert.equal(requests[1].params.status, "0");
+
+  payload = { code: 0, msg: "游戏正式开启", data: {} };
+  await startCommunityRoom(room, "fixture-token");
+  assert.deepEqual(requests[2], {
+    method: "POST",
+    path: "/games/room/start",
+    authorization: "Bearer fixture-token",
+    params: { group_id: "10001", game_id: "12", chat_room_id: "G_123456" },
+  });
+
+  status = 400;
+  payload = { code: 400, msg: "同一用户不能同时参加多局游戏", data: null };
+  await assert.rejects(
+    applyCommunityRoom(room, "fixture-token", { index: 2, status: 1 }),
+    /同一用户不能同时参加多局游戏/,
+  );
+
+  await assert.rejects(
+    applyCommunityRoom(room, "fixture-token", { index: 0, status: 1 }),
+    /positive seat index/,
+  );
 });

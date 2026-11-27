@@ -8,21 +8,27 @@ function normalizePlayers(players) {
   return Array.from(players, (player) => {
     if (player === null) return null;
     if (typeof player?.id !== "string" || !player.id.trim() ||
+        (player.name !== undefined && typeof player.name !== "string") ||
         (player.avatarUrl !== undefined && typeof player.avatarUrl !== "string") ||
-        (player.ready !== undefined && typeof player.ready !== "boolean")) {
-      throw new TypeError("A player requires an id and may have an avatarUrl and a ready flag");
+        (player.ready !== undefined && typeof player.ready !== "boolean") ||
+        (player.isHost !== undefined && typeof player.isHost !== "boolean")) {
+      throw new TypeError("A player requires an id and may have name, avatarUrl, ready and isHost");
     }
-    const { id, avatarUrl, ready = false } = player;
-    return { id, avatarUrl, ready };
+    const { id, name, avatarUrl, ready = false, isHost = false } = player;
+    const normalized = { id, avatarUrl, ready, isHost };
+    if (name !== undefined && name.trim()) normalized.name = name.trim();
+    return normalized;
   });
 }
 
-export function normalizeLobbyState({ players, localSlot = 0, canJoin = true, canReady = false, ready = false, canStart = false }) {
+export function normalizeLobbyState({
+  players, localSlot = 0, isHost = true, canJoin = true, canReady = false, ready = false, canStart = false,
+}) {
   if (!isSlot(localSlot)) throw new TypeError("localSlot must be 0 or 1");
-  if ([canJoin, canReady, ready, canStart].some((value) => typeof value !== "boolean")) {
+  if ([isHost, canJoin, canReady, ready, canStart].some((value) => typeof value !== "boolean")) {
     throw new TypeError("Lobby permissions and ready state must be booleans");
   }
-  return { players: normalizePlayers(players), localSlot, canJoin, canReady, ready, canStart };
+  return { players: normalizePlayers(players), localSlot, isHost, canJoin, canReady, ready, canStart };
 }
 
 export function normalizeSettlement(payload, round) {

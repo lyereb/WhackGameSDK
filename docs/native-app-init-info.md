@@ -8,7 +8,7 @@
 - `nickname` 是字符串，优先取 `user.nick_name`，其次取 `user.nickname`。
 - `avatarUrl` 是字符串，优先取 `user.head_img`，其次取 `user.avatar`。
 
-SDK 只保留这三项，通过 `onAppUser(profile)` 和 `sdk.getAppUser()` 提供。缺失的昵称或头像返回空字符串。社群 PK 房间查询使用 `user.auth_token` 进行 HTTP 鉴权，该凭证的使用限于本次请求。
+SDK 只保留这三项，通过 `onAppUser(profile)` 和 `sdk.getAppUser()` 提供。缺失的昵称或头像返回空字符串。社群 PK 房间 HTTP 接口（查询房间信息、报名/取消报名、开始游戏）使用 `user.auth_token` 进行鉴权，WIM WebSocket 聊天室使用 `user.im_token` 进行鉴权，均在页面销毁时清除。
 
 ## 客户端信息 client
 

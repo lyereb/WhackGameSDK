@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import test from "node:test";
+import { readCommunityRoom } from "../src/community-room.js";
 import { createSession } from "../src/session.js";
 
 function setup(gameOptions = {}, lobby = {}, settlement = {}) {
@@ -321,4 +324,179 @@ test("exiting during settlement ignores a late result and permits a new round", 
   push("round.start", "next");
   assert.equal(screen.phase, "playing");
   assert.equal(started.length, 2);
+});
+
+test("lobby guards enforce host-only start, two seated players, and host cannot cancel apply", async () => {
+  const actions = [];
+  const { session, screen, open } = setup({}, {
+    onAction(action) { actions.push(action); },
+  });
+  open();
+
+  // Host with only 1 seat filled and already ready: cannot start and cannot cancel.
+  session.updateLobby({
+    players: [{ id: "20001", ready: true, isHost: true }, null],
+    localSlot: 0,
+    isHost: true,
+    ready: true,
+    canReady: false,
+    canStart: true,
+  });
+  await screen.actions.lobbyAction({ type: "start" });
+  await screen.actions.lobbyAction({ type: "ready" });
+  assert.equal(actions.length, 0);
+
+  // Guest with both seats filled: cannot start, can cancel apply.
+  session.updateLobby({
+    players: [{ id: "20001", ready: true, isHost: true }, { id: "20002", ready: true, isHost: false }],
+    localSlot: 1,
+    isHost: false,
+    ready: true,
+    canReady: true,
+    canStart: false,
+  });
+  await screen.actions.lobbyAction({ type: "start" });
+  await screen.actions.lobbyAction({ type: "ready" });
+  assert.deepEqual(actions, [{ type: "ready" }]);
+
+  // Host with both seats filled: can start, still cannot cancel.
+  session.updateLobby({
+    players: [{ id: "20001", ready: true, isHost: true }, { id: "20002", ready: true, isHost: false }],
+    localSlot: 0,
+    isHost: true,
+    ready: true,
+    canReady: false,
+    canStart: true,
+  });
+  await screen.actions.lobbyAction({ type: "ready" });
+  await screen.actions.lobbyAction({ type: "start" });
+  assert.deepEqual(actions, [{ type: "ready" }, { type: "start" }]);
+});
+
+test("community room session handles host start and guest apply/cancel against server endpoints", async (t) => {
+  const requests = [];
+  let players = [
+    { index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } },
+  ];
+  let roomStatus = 1;
+  let currentUserId = 20001;
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    const params = Object.fromEntries(new URLSearchParams(body));
+    requests.push({ path: request.url, params });
+    if (request.url === "/games/room/info") {
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+        code: 0,
+        msg: "",
+        data: {
+          group_id: 10001,
+          game_id: 12,
+          chat_room_id: "G_123456",
+          status: roomStatus,
+          locked: false,
+          creator: { user_id: 20001, nick_name: "房主" },
+          user: { user_id: currentUserId },
+          players,
+          game_info: { game_name: "猜猜乐" },
+          game_rule: "规则",
+          result_rules: [{ rule_code: "MAX_SCORE" }],
+        },
+      }));
+      return;
+    }
+    if (request.url === "/games/room/apply") {
+      if (params.status === "1") {
+        players = [...players, { index: Number(params.index), status: 1, user: { user_id: currentUserId, nick_name: "玩家B" } }];
+      } else {
+        players = players.filter((seat) => String(seat.user.user_id) !== String(currentUserId));
+      }
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ code: 0, msg: "操作成功", data: null }));
+      return;
+    }
+    if (request.url === "/games/room/start") {
+      roomStatus = 3;
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ code: 0, msg: "游戏正式开启", data: {} }));
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const room = readCommunityRoom(`${origin}/?group_id=10001&game_id=12&id=G_123456`);
+
+  function createCommunitySession(userId) {
+    currentUserId = userId;
+    const screen = {};
+    let appCallbacks;
+    const session = createSession({
+      gameId: "12",
+      room,
+      game: { start() {}, stop() {} },
+      appUser: {
+        start(callbacks) { appCallbacks = callbacks; },
+        get() { return { id: String(userId), nickname: "", avatarUrl: "" }; },
+        destroy() {},
+      },
+      view: {
+        mount(actions) { screen.actions = actions; },
+        setConnection() {},
+        setError() {},
+        showLobby() { screen.phase = "lobby"; },
+        updateLobby(state) { screen.lobby = state; },
+        updateRoomBranding() {},
+        setLobbyBusy(busy) { screen.lobbyBusy = busy; },
+        setLobbyError(message) { screen.lobbyError = message; },
+        showGame() { return {}; },
+        showSettlement() {},
+        setSettlementUpload() {},
+        destroy() {},
+      },
+    });
+    session.start();
+    return { session, screen, triggerUser: () => appCallbacks.onUser({ id: String(userId) }, "jwt-token") };
+  }
+
+  // Guest joins slot 2, tries to start (blocked), cancels apply, then joins slot 2 again.
+  const guest = createCommunitySession(20002);
+  guest.triggerUser();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(guest.screen.lobby.isHost, false);
+  assert.equal(guest.screen.lobby.canJoin, true);
+  assert.equal(guest.screen.lobby.canStart, false);
+
+  await guest.screen.actions.lobbyAction({ type: "join", slot: 1 });
+  assert.equal(guest.screen.lobby.localSlot, 1);
+  assert.equal(guest.screen.lobby.ready, true);
+  assert.equal(guest.screen.lobby.canReady, true);
+  assert.equal(guest.screen.lobby.canStart, false);
+
+  await guest.screen.actions.lobbyAction({ type: "start" });
+  assert.equal(requests.some((req) => req.path === "/games/room/start"), false);
+
+  await guest.screen.actions.lobbyAction({ type: "ready" });
+  assert.equal(guest.screen.lobby.ready, false);
+  assert.equal(guest.screen.lobby.players[1], null);
+
+  await guest.screen.actions.lobbyAction({ type: "join", slot: 1 });
+  assert.equal(guest.screen.lobby.players[1].id, "20002");
+  guest.session.destroy();
+
+  // Host enters with both seats filled: cannot cancel, can start.
+  const host = createCommunitySession(20001);
+  host.triggerUser();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(host.screen.lobby.isHost, true);
+  assert.equal(host.screen.lobby.canReady, false);
+  assert.equal(host.screen.lobby.canStart, true);
+
+  const countBeforeCancel = requests.length;
+  await host.screen.actions.lobbyAction({ type: "ready" });
+  assert.equal(requests.length, countBeforeCancel);
+
+  await host.screen.actions.lobbyAction({ type: "start" });
+  assert.equal(requests.some((req) => req.path === "/games/room/start"), true);
+  assert.equal(host.session.getRoomInfo().status, 3);
+  host.session.destroy();
 });

@@ -30,52 +30,235 @@ export function readCommunityRoom(pageUrl, apiBaseUrl) {
   return { groupId, gameId, chatRoomId, endpoint };
 }
 
-export async function fetchCommunityRoom(room, authToken, playerId, signal, log) {
+function apiMessage(result, fallback) {
+  const msg = typeof result?.msg === "string" ? result.msg.trim() : "";
+  if (msg) return msg;
+  const suffix = Number.isSafeInteger(result?.code) ? `（错误码 ${result.code}）` : "";
+  return `${fallback}${suffix}。`;
+}
+
+async function postCommunityApi(room, path, authToken, params, signal, log, labels) {
   if (!authToken) throw new Error("缺少游戏登录凭证，请从 App 重新进入。");
-  log?.write("HTTP 发送 POST /games/room/info", {
-    group_id: room.groupId, game_id: room.gameId, chat_room_id: room.chatRoomId,
-  });
-  const response = await fetch(room.endpoint, {
+  const endpoint = path === "/games/room/info" ? room.endpoint : new URL(path, room.endpoint);
+  log?.write(`HTTP 发送 POST ${path}`, params);
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${authToken}`,
       "Content-Type": "application/x-www-form-urlencoded",
     },
-    body: new URLSearchParams({
-      group_id: room.groupId,
-      game_id: room.gameId,
-      chat_room_id: room.chatRoomId,
-    }),
+    body: new URLSearchParams(params),
     signal,
     redirect: "error",
     cache: "no-store",
   });
-  if (!response.ok) {
-    log?.write("HTTP 响应", { status: response.status });
-    throw new Error(`房间信息请求失败（HTTP ${response.status}）。`);
-  }
   let result;
   try {
     result = await response.json();
   } catch {
+    result = undefined;
+  }
+  if (!response.ok) {
+    log?.write("HTTP 响应", result === undefined ? { status: response.status } : { status: response.status, body: result });
+    if (labels.useServerMsg && typeof result?.msg === "string" && result.msg.trim()) {
+      throw new Error(result.msg.trim());
+    }
+    throw new Error(`${labels.httpError}（HTTP ${response.status}）。`);
+  }
+  if (result === undefined) {
     log?.write("HTTP 响应", { status: response.status, error: "响应格式无效" });
-    throw new Error("服务器返回的房间数据格式无效。");
+    throw new Error(labels.invalidFormat);
   }
   log?.write("HTTP 响应", { status: response.status, body: result });
   if (result?.code !== 0) {
+    if (labels.useServerMsg) throw new Error(apiMessage(result, labels.codeError));
     const suffix = Number.isSafeInteger(result?.code) ? `（错误码 ${result.code}）` : "";
-    throw new Error(`服务器未能返回房间信息${suffix}。`);
+    throw new Error(`${labels.codeError}${suffix}。`);
   }
-  const info = result.data;
+  return result.data;
+}
+
+export async function fetchCommunityRoom(room, authToken, playerId, signal, log) {
+  const info = await postCommunityApi(
+    room,
+    "/games/room/info",
+    authToken,
+    { group_id: room.groupId, game_id: room.gameId, chat_room_id: room.chatRoomId },
+    signal,
+    log,
+    {
+      httpError: "房间信息请求失败",
+      invalidFormat: "服务器返回的房间数据格式无效。",
+      codeError: "服务器未能返回房间信息",
+      useServerMsg: false,
+    },
+  );
   if (decimalId(info?.group_id) !== room.groupId || decimalId(info?.game_id) !== room.gameId ||
       info.chat_room_id !== room.chatRoomId || decimalId(info.user?.user_id) !== playerId ||
+      (info.creator != null && decimalId(info.creator?.user_id) === null) ||
       !Array.isArray(info.players) || !Number.isInteger(info.status) || typeof info.locked !== "boolean") {
     throw new Error("房间信息与当前链接或玩家不匹配。");
   }
   return info;
 }
 
+export async function applyCommunityRoom(room, authToken, { index, status, isNpc = false }, signal, log) {
+  if (!Number.isInteger(index) || index < 1 || (status !== 0 && status !== 1)) {
+    throw new TypeError("Community PK apply requires a positive seat index and status 0 or 1");
+  }
+  return postCommunityApi(
+    room,
+    "/games/room/apply",
+    authToken,
+    {
+      group_id: room.groupId,
+      game_id: room.gameId,
+      chat_room_id: room.chatRoomId,
+      index: String(index),
+      status: String(status),
+      is_npc: String(Boolean(isNpc)),
+    },
+    signal,
+    log,
+    {
+      httpError: status === 1 ? "报名请求失败" : "取消报名请求失败",
+      invalidFormat: "服务器返回的报名响应格式无效。",
+      codeError: status === 1 ? "报名失败" : "取消报名失败",
+      useServerMsg: true,
+    },
+  );
+}
+
+export async function startCommunityRoom(room, authToken, signal, log) {
+  return postCommunityApi(
+    room,
+    "/games/room/start",
+    authToken,
+    {
+      group_id: room.groupId,
+      game_id: room.gameId,
+      chat_room_id: room.chatRoomId,
+    },
+    signal,
+    log,
+    {
+      httpError: "开始游戏请求失败",
+      invalidFormat: "服务器返回的开始游戏响应格式无效。",
+      codeError: "开始游戏失败",
+      useServerMsg: true,
+    },
+  );
+}
+
+export function resolveCommunityWsUrl(room, wsUrl, pageUrl) {
+  const base = pageUrl ? new URL(pageUrl) : room.endpoint;
+  if (wsUrl === undefined) {
+    const derived = new URL("/ws", room.endpoint);
+    derived.protocol = room.endpoint.protocol === "https:" ? "wss:" : "ws:";
+    return derived;
+  }
+  if (typeof wsUrl !== "string" || !wsUrl.trim()) {
+    throw new TypeError("roomWsUrl must be a non-empty WebSocket URL");
+  }
+  const resolved = new URL(wsUrl, base);
+  if (resolved.protocol !== "wss:" && resolved.protocol !== "ws:") {
+    throw new TypeError("Community PK WIM WebSocket URL must use ws: or wss:");
+  }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(resolved.hostname);
+  if (resolved.protocol === "ws:" && !local && base.protocol === "https:") {
+    throw new TypeError("Community PK WIM WebSocket requires WSS on HTTPS pages");
+  }
+  return resolved;
+}
+
+export function applyRoomApplyEvent(info, eventData) {
+  if (!info || !eventData || !Number.isInteger(eventData.index) || eventData.index < 1) return info;
+  const userId = decimalId(eventData.user?.user_id);
+  if (!userId) return info;
+  const existing = info.players.filter((seat) =>
+    decimalId(seat?.user?.user_id) !== userId && seat?.index !== eventData.index);
+  return {
+    ...info,
+    players: [
+      ...existing,
+      {
+        user: eventData.user,
+        index: eventData.index,
+        status: 1,
+        is_npc: Boolean(eventData.is_npc),
+      },
+    ],
+  };
+}
+
+export function applyRoomUnapplyEvent(info, eventData) {
+  if (!info || !eventData) return info;
+  const userId = decimalId(eventData.user?.user_id);
+  if (!userId) return info;
+  return {
+    ...info,
+    players: info.players.filter((seat) => decimalId(seat?.user?.user_id) !== userId),
+  };
+}
+
+export function matchesCommunityRoomEvent(room, eventData) {
+  if (!room || !eventData || typeof eventData !== "object") return false;
+  return decimalId(eventData.group_id) === room.groupId &&
+    decimalId(eventData.game_id) === room.gameId &&
+    eventData.chat_room_id === room.chatRoomId;
+}
+
+export function communitySettlementFromResult(resultData, round) {
+  const players = round.players;
+  const status = resultData?.status;
+  const resultPlayers = Array.isArray(resultData?.players) ? resultData.players : [];
+  const memberScores = Array.isArray(resultData?.member_scores) ? resultData.member_scores : [];
+  const hasScores = resultPlayers.some((p) => Array.isArray(p?.scores) && p.scores.length > 0) ||
+    memberScores.length > 0;
+  if ((status === 254 || status === 255) && !hasScores) {
+    return {
+      status: "closed",
+      players,
+      localSlot: round.localSlot,
+      scores: [undefined, undefined],
+    };
+  }
+
+  const rules = Array.isArray(resultData?.result_rules)
+    ? [...resultData.result_rules].sort((a, b) => (a?.priority_weight ?? 0) - (b?.priority_weight ?? 0))
+    : [];
+  const primaryCode = rules[0]?.rule_code;
+
+  function scoreFor(player) {
+    if (!player) return "—";
+    const entry = resultPlayers.find((item) => decimalId(item?.user_id) === player.id);
+    const list = Array.isArray(entry?.scores) && entry.scores.length > 0
+      ? entry.scores
+      : memberScores.filter((item) => decimalId(item?.user_id) === player.id);
+    const matched = (primaryCode ? list.find((item) => item?.type === primaryCode) : undefined) ?? list[0];
+    return Number.isFinite(matched?.score) || typeof matched?.score === "string" ? matched.score : "—";
+  }
+
+  const winners = new Set(
+    Array.isArray(resultData?.winner_user_ids)
+      ? resultData.winner_user_ids.map((id) => decimalId(id)).filter(Boolean)
+      : [],
+  );
+  const slot0Won = Boolean(players[0] && winners.has(players[0].id));
+  const slot1Won = Boolean(players[1] && winners.has(players[1].id));
+  const winnerSlot = slot0Won && !slot1Won ? 0 : (slot1Won && !slot0Won ? 1 : null);
+
+  return {
+    status: "finished",
+    players,
+    localSlot: round.localSlot,
+    scores: [scoreFor(players[0]), scoreFor(players[1])],
+    winnerSlot,
+  };
+}
+
 export function communityLobbyState(info, playerId) {
+  const hostId = decimalId(info.creator?.user_id);
   const players = [null, null];
   for (const seat of info.players) {
     if (seat?.index !== 1 && seat?.index !== 2) continue;
@@ -83,17 +266,31 @@ export function communityLobbyState(info, playerId) {
     if (!id || players[seat.index - 1] || (seat.status !== 0 && seat.status !== 1)) {
       throw new Error("服务器返回的房间座位数据无效。");
     }
-    players[seat.index - 1] = {
+    const name = typeof seat.user.nick_name === "string" && seat.user.nick_name.trim()
+      ? seat.user.nick_name.trim()
+      : undefined;
+    const player = {
       id,
       avatarUrl: typeof seat.user.head_img === "string" ? seat.user.head_img : undefined,
       ready: seat.status === 1,
+      isHost: Boolean(hostId && id === hostId),
     };
+    if (name !== undefined) player.name = name;
+    players[seat.index - 1] = player;
   }
   const localSlot = players.findIndex((player) => player?.id === playerId);
+  const seated = localSlot !== -1;
+  const isHost = Boolean(hostId && hostId === playerId);
+  const open = info.status === 1 && !info.locked;
+  const ready = seated && players[localSlot].ready;
+  const bothSeated = players.every(Boolean);
   return {
     players,
-    localSlot: localSlot === -1 ? 0 : localSlot,
-    ready: localSlot !== -1 && players[localSlot].ready,
-    canJoin: info.status === 1 && !info.locked,
+    localSlot: seated ? localSlot : 0,
+    isHost,
+    ready,
+    canJoin: open && !seated && players.some((player) => player === null),
+    canReady: open && seated && !(isHost && ready),
+    canStart: isHost && open && bothSeated,
   };
 }

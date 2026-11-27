@@ -1,5 +1,5 @@
 import { createAppUserReader } from "./app-bridge.js";
-import { readCommunityRoom } from "./community-room.js";
+import { readCommunityRoom, resolveCommunityWsUrl } from "./community-room.js";
 import { createSession } from "./session.js";
 import { createView } from "./view.js";
 import { createTrafficLog } from "./traffic-log.js";
@@ -15,10 +15,13 @@ function requireRoot(root) {
 
 export function createGameSdk({
   root, gameId, game, transport, title = "游戏大厅", lobby = {}, settlement = {}, appBridge, onAppUser, onGuestRequired,
-  roomApiBaseUrl, onMessage, onError,
+  roomApiBaseUrl, roomWsUrl, onMessage, onError,
 }) {
   requireRoot(root);
   const room = readCommunityRoom(root.ownerDocument.URL, roomApiBaseUrl);
+  const resolvedRoomWsUrl = room && roomWsUrl !== undefined
+    ? resolveCommunityWsUrl(room, roomWsUrl, root.ownerDocument.URL)
+    : undefined;
   gameId = room?.gameId ?? gameId;
   if (typeof gameId !== "string" || !gameId.trim()) {
     throw new TypeError("gameId must be a non-empty string");
@@ -70,8 +73,10 @@ export function createGameSdk({
   const trafficLog = createTrafficLog();
   return createSession({
     gameId, game, transport, lobby, settlement, onAppUser, onGuestRequired, onMessage, onError, room, trafficLog,
+    roomWsUrl: resolvedRoomWsUrl,
+    explicitRoomWsUrl: roomWsUrl !== undefined,
     appUser: createAppUserReader(root.ownerDocument, appBridge, Boolean(room)),
-    view: createView(root, title, lobby, Boolean(transport), trafficLog),
+    view: createView(root, title, { ...lobby, communityRoom: Boolean(room) }, Boolean(transport), trafficLog),
   });
 }
 
@@ -93,7 +98,7 @@ export async function createGameSdkFromConfig({ root, configUrl = "./sdk.config.
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw new TypeError("SDK configuration must be a JSON object");
   }
-  const { gameId, title, roomApiBaseUrl, lobby: lobbyConfig = {} } = config;
+  const { gameId, title, roomApiBaseUrl, roomWsUrl, lobby: lobbyConfig = {} } = config;
   if (title !== undefined && typeof title !== "string") {
     throw new TypeError("Configuration title must be a string");
   }
@@ -107,6 +112,7 @@ export async function createGameSdkFromConfig({ root, configUrl = "./sdk.config.
     gameId,
     title,
     roomApiBaseUrl: options.roomApiBaseUrl ?? roomApiBaseUrl,
+    roomWsUrl: options.roomWsUrl ?? roomWsUrl,
     lobby: {
       mode,
       rules,
