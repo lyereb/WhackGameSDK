@@ -25,19 +25,26 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     toolbar.append(exit);
   }
   if (trafficLog) {
-    const logButton = button("whack-duel-log-button", "日志", { type: "log" });
+    const logButton = element("button", "whack-duel-log-button", "调试");
+    logButton.type = "button";
     const dialog = element("dialog", "whack-duel-log-dialog");
+    dialog.setAttribute("aria-label", "调试");
     const header = element("div", "whack-duel-log-header");
-    const heading = element("h2", null, "服务器通信日志");
+    const heading = element("h2", null, "调试");
     const close = element("button", "whack-duel-log-close", "关闭");
     close.type = "button";
     close.addEventListener("click", () => dialog.close());
     header.append(heading, close);
     const log = element("pre", "whack-duel-log-content");
+    const tools = element("div", "whack-duel-debug-actions");
+    const inspect = button("whack-duel-log-close", "调用 JSQueryInitInfo", { type: "inspectAppUser" });
+    inspect.addEventListener("click", () => { log.scrollTop = log.scrollHeight; });
+    tools.append(inspect);
+    const logHeading = element("h3", "whack-duel-log-heading", "服务器通信日志");
     const clear = element("button", "whack-duel-log-clear", "清空日志");
     clear.type = "button";
     clear.addEventListener("click", () => trafficLog.clear());
-    dialog.append(header, log, clear);
+    dialog.append(header, tools, logHeading, log, clear);
     trafficLog.subscribe((value) => { log.textContent = value || "暂无通信记录"; });
     logButton.addEventListener("click", () => { if (!dialog.open) dialog.showModal(); });
     toolbar.append(logButton);

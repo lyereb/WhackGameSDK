@@ -129,6 +129,8 @@
 .whack-duel-log-dialog::backdrop { background: #1a293b99; }
 .whack-duel-log-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .whack-duel-log-header h2 { margin: 0; font-size: 1rem; }
+.whack-duel-debug-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.75rem; }
+.whack-duel-log-heading { margin: 0; font-size: 0.875rem; }
 .whack-duel-log-content {
   flex: 1;
   min-height: 0;

@@ -112,9 +112,53 @@ export function createAppBridge({ host = globalThis.window, timeoutMs = 5000 } =
   };
 }
 
+const text = (value) => typeof value === "string" ? value.trim() : "";
+
+class AppInitError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function readAppInitUser(bridge) {
+  if (!bridge) throw new AppInitError("bridge_missing", "页面未检测到 WKWebViewJavascriptBridge。");
+  if (typeof bridge.JSQueryInitInfo !== "function") {
+    throw new AppInitError("method_missing", "App 未提供 JSQueryInitInfo 方法。");
+  }
+  let response;
+  try {
+    response = bridge.JSQueryInitInfo();
+  } catch {
+    throw new AppInitError("call_failed", "调用 JSQueryInitInfo 时发生错误。");
+  }
+  if (typeof response !== "string") {
+    throw new AppInitError("invalid_response", "JSQueryInitInfo 应同步返回 JSON 字符串。");
+  }
+  let user;
+  try {
+    user = JSON.parse(response)?.user;
+  } catch {
+    throw new AppInitError("invalid_json", "JSQueryInitInfo 返回的内容无法解析为 JSON。");
+  }
+  if (!user || typeof user !== "object" || Array.isArray(user)) {
+    throw new AppInitError("user_missing", "JSQueryInitInfo 的返回值缺少 user 对象。");
+  }
+  return user;
+}
+
+function appProfile(user) {
+  const id = text(user.user_id);
+  if (!id) throw new AppInitError("user_id_missing", "user.user_id 缺失或不是有效字符串。");
+  return Object.freeze({
+    id,
+    nickname: text(user.nick_name) || text(user.nickname),
+    avatarUrl: text(user.head_img) || text(user.avatar),
+  });
+}
+
 export function createAppUserReader(document, appBridge, readRoomToken = false) {
   const host = document.defaultView;
-  const text = (value) => typeof value === "string" ? value.trim() : "";
   let callbacks;
   let queried = false;
   let guestNotified = false;
@@ -132,16 +176,8 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
     let roomToken;
     let imToken;
     try {
-      const json = bridge.JSQueryInitInfo();
-      if (typeof json !== "string") throw new TypeError("Expected a JSON string");
-      const user = JSON.parse(json)?.user;
-      const id = text(user?.user_id);
-      if (!id) throw new TypeError("Expected a user ID");
-      nextProfile = Object.freeze({
-        id,
-        nickname: text(user.nick_name) || text(user.nickname),
-        avatarUrl: text(user.head_img) || text(user.avatar),
-      });
+      const user = readAppInitUser(bridge);
+      nextProfile = appProfile(user);
       if (readRoomToken) {
         roomToken = text(user.auth_token);
         imToken = text(user.im_token);
@@ -175,6 +211,21 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
     get() {
       read();
       return profile;
+    },
+    inspect() {
+      try {
+        const user = readAppInitUser(host?.WKWebViewJavascriptBridge);
+        const { id, nickname, avatarUrl } = appProfile(user);
+        return {
+          ok: true, id, nickname,
+          hasAvatar: Boolean(avatarUrl),
+          hasHttpCredential: Boolean(text(user.auth_token)),
+          hasWimCredential: Boolean(text(user.im_token)),
+        };
+      } catch (error) {
+        if (error instanceof AppInitError) return { ok: false, code: error.code, message: error.message };
+        return { ok: false, code: "call_failed", message: "读取 App 登录桥时发生错误。" };
+      }
     },
     destroy() {
       host?.removeEventListener("load", checkHost);

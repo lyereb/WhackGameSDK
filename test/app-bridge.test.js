@@ -188,6 +188,31 @@ test("browser guest entry waits until load and is called only once", () => {
   reader.destroy();
 });
 
+test("debug queries the current native bridge and only returns profile and credential availability", () => {
+  const host = new EventTarget();
+  const reader = createAppUserReader({ defaultView: host, readyState: "complete" });
+  assert.equal(reader.inspect().code, "bridge_missing");
+  host.WKWebViewJavascriptBridge = {};
+  assert.equal(reader.inspect().code, "method_missing");
+  const bridge = host.WKWebViewJavascriptBridge;
+  bridge.JSQueryInitInfo = function () {
+    assert.equal(this, bridge);
+    return JSON.stringify({ user: {
+      user_id: "20001", nickname: "测试玩家", avatar: "/avatar?token=avatar-secret",
+      auth_token: "http-secret", im_token: "", phone: "private-phone",
+    } });
+  };
+  assert.deepEqual(reader.inspect(), {
+    ok: true, id: "20001", nickname: "测试玩家", hasAvatar: true,
+    hasHttpCredential: true, hasWimCredential: false,
+  });
+  assert.equal(reader.get(), null);
+  bridge.JSQueryInitInfo = () => { throw new Error("private-native-error"); };
+  const failed = reader.inspect();
+  assert.equal(failed.code, "call_failed");
+  assert.doesNotMatch(JSON.stringify(failed), /private-native-error/);
+});
+
 test("guest entry is skipped in recognized native hosts even without profile data", () => {
   const android = mockAndroid().host;
   const ios = { webkit: { messageHandlers: { whackGameBridge: { postMessage() {} } } } };

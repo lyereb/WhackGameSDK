@@ -340,6 +340,11 @@ export function createSession({
 
   async function lobbyAction(action) {
     if (phase !== "lobby") return;
+    if (action.type === "inspectAppUser") {
+      const result = appUser?.inspect?.();
+      if (result) trafficLog?.write(result.ok ? "JSQueryInitInfo 调用成功" : "JSQueryInitInfo 调用失败", result);
+      return;
+    }
     const windowAction = action.type === "minimize" || action.type === "exit";
     const useCommunityHandler = !windowAction && !lobby.onAction && Boolean(room);
     const handler = windowAction

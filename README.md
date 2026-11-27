@@ -1,6 +1,6 @@
 # 网页游戏 SDK 接入指南
 
-适用版本 0.1.4。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
+适用版本 0.1.5。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
 
 ## 本地体验
 
@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.4.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.5.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -57,7 +57,7 @@ sdk.start();
 
 社群 PK 页面链接示例为 `https://game.example.com/index.html?chat_room_id=G_123456&group_id=0&game_id=31`。SDK 支持开局卡片的 `chat_room_id` 和既有链接的 `id`，并以 `chat_room_id` 写入 HTTP 表单。链接中的 `game_id` 同时用作 SDK 的游戏 ID。群 ID `0` 表示外部场次。
 
-只提供社群 PK 的游戏可以在初始化时传入 `requireCommunityRoom: true`。缺少房间参数、参数无效或大厅配置加载失败时，SDK 仍显示大厅，并弹出「服务器连接失败」。查房或 WIM 连接失败也使用这个弹窗。关闭后可通过大厅右上角的「日志」定位失败环节，登录凭证会隐藏。
+只提供社群 PK 的游戏可以在初始化时传入 `requireCommunityRoom: true`。缺少房间参数、参数无效或大厅配置加载失败时，SDK 仍显示大厅，并弹出「服务器连接失败」。查房或 WIM 连接失败也使用这个弹窗。关闭后可通过大厅右上角的「调试」定位失败环节，登录凭证会隐藏。
 
 SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Bearer JWT，向 `/games/room/info` 发送表单 POST 请求。表单携带 `group_id`、`game_id` 和 `chat_room_id`。API 默认使用网页同源地址。跨域 API 可在 `sdk.config.json` 中设置 `"roomApiBaseUrl": "https://api.example.com"`，指向部署环境的实际 API 主机，服务端需允许游戏网页来源和 `Authorization` 请求头。社群 PK 模式可独立运行，此时初始化可省略 `transport`。
 
@@ -78,7 +78,9 @@ SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Beare
 向 `POST /games/room/result` 提交 `completed=true` 和 `scores`。提交失败会在等待页显示错误并允许重试。
 等待页展示本人成绩，最终成绩和胜负来自 WIM 的 `whackgroup:game_pk_result` 广播。
 
-大厅右上角的「日志」用于测试，显示 SDK 房间 HTTP 请求与响应、传输层连接状态以及收发消息。日志保存在当前页面内存中，最多保留 100 条，可以在弹窗中清空。登录令牌和密码等字段会隐藏。
+大厅右上角的「调试」显示 SDK 房间 HTTP 请求与响应、传输层连接状态以及收发消息。日志保存在当前页面内存中，最多保留 100 条，可以在面板中清空。登录令牌和密码等字段会隐藏。
+
+在调试面板里点击「调用 JSQueryInitInfo」，SDK 会即时调用当前 WebView 的原生桥。成功时日志记录用户 ID、昵称、头像和凭证是否存在。失败时日志指出桥、方法或返回数据的具体问题。
 
 ### 从代码初始化
 
