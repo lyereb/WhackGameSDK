@@ -112,16 +112,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   details.append(roster);
 
   const controls = element("div", "whack-duel-controls");
-  const readyButton = element("button", "whack-duel-cta whack-duel-ready", communityRoom ? "报名" : "准备");
-  readyButton.type = "button";
-  readyButton.addEventListener("click", () => {
-    if (communityRoom && state.canJoin) {
-      const slot = state.players.indexOf(null);
-      if (slot !== -1) dispatch({ type: "join", slot });
-    } else {
-      dispatch({ type: "ready" });
-    }
-  });
+  const readyButton = button("whack-duel-cta whack-duel-ready", communityRoom ? "报名" : "准备", { type: "ready" });
   const startButton = button("whack-duel-cta whack-duel-start", "开始对战", { type: "start" });
   controls.append(readyButton, startButton);
   const rules = element("section", "whack-duel-rules");
@@ -185,9 +176,9 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
       }
     }
     const hideReady = state.inProgress || (state.isHost && state.ready && !state.canReady) ||
-      (!communityRoom && !state.isHost && !state.ready && !state.canReady);
+      (!state.isHost && !state.ready && (communityRoom || !state.canReady));
     readyButton.hidden = hideReady;
-    readyButton.disabled = busy || !canAct || hideReady || !(state.canReady || (communityRoom && state.canJoin));
+    readyButton.disabled = busy || !canAct || hideReady || !state.canReady;
     readyButton.setAttribute("aria-pressed", String(state.ready));
     readyButton.textContent = state.ready
       ? (communityRoom ? "取消报名" : "取消准备")
