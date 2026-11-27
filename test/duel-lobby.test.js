@@ -88,6 +88,10 @@ test("community duel lobby distinguishes host and guest controls, host badge, an
   const [readyButton] = byClass(lobby.element, "whack-duel-ready");
   const [startButton] = byClass(lobby.element, "whack-duel-start");
 
+  assert.equal(controls.hidden, false);
+  assert.equal(readyButton.disabled, true);
+  assert.ok(seats.every((seat) => seat.disabled));
+
   // Host seated in left slot 0 alone: host badge visible, cancel button hidden, start button visible but disabled.
   lobby.update(normalizeLobbyState({
     players: [{ id: "20001", name: "房主A", ready: true, isHost: true }, null],
@@ -128,7 +132,7 @@ test("community duel lobby distinguishes host and guest controls, host badge, an
   startButton.click();
   assert.deepEqual(dispatched, [{ type: "start" }]);
 
-  // Guest not yet seated: start button hidden, slot 1 clickable to join.
+  // Guest not yet seated: the footer and the empty seat both allow registration.
   lobby.update(normalizeLobbyState({
     players: [{ id: "20001", name: "房主A", ready: true, isHost: true }, null],
     localSlot: 0,
@@ -140,11 +144,14 @@ test("community duel lobby distinguishes host and guest controls, host badge, an
   }));
   assert.equal(lobby.element.dataset.role, "guest");
   assert.equal(startButton.hidden, true);
-  assert.equal(readyButton.hidden, true);
-  assert.equal(controls.hidden, true);
+  assert.equal(readyButton.hidden, false);
+  assert.equal(readyButton.disabled, false);
+  assert.equal(controls.hidden, false);
   assert.equal(seats[0].disabled, true);
   assert.equal(seats[1].disabled, false);
   seats[1].click();
+  assert.deepEqual(dispatched.at(-1), { type: "join", slot: 1 });
+  readyButton.click();
   assert.deepEqual(dispatched.at(-1), { type: "join", slot: 1 });
 
   // Guest seated in slot 1: start button still hidden, self avatar is clickable to cancel apply, host avatar stays disabled.

@@ -3,6 +3,7 @@ import { normalizeLobbyState } from "./duel-state.js";
 
 export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   const dialogs = [];
+  let debugConnection;
   function button(className, label, action) {
     const control = element("button", className, label);
     control.type = "button";
@@ -35,6 +36,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     close.type = "button";
     close.addEventListener("click", () => dialog.close());
     header.append(heading, close);
+    debugConnection = element("div", "whack-duel-debug-connection");
     const log = element("pre", "whack-duel-log-content");
     const tools = element("div", "whack-duel-debug-actions");
     const inspect = button("whack-duel-log-close", "调用 JSQueryInitInfo", { type: "inspectAppUser" });
@@ -46,7 +48,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     const clear = element("button", "whack-duel-log-clear", "清空日志");
     clear.type = "button";
     clear.addEventListener("click", () => trafficLog.clear());
-    dialog.append(header, tools, logHeading, log, clear);
+    dialog.append(header, debugConnection, tools, logHeading, log, clear);
     trafficLog.subscribe((value) => { log.textContent = value || "暂无通信记录"; });
     logButton.addEventListener("click", () => { if (!dialog.open) dialog.showModal(); });
     toolbar.append(logButton);
@@ -71,7 +73,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   versusImage.alt = "对战";
   versus.append(versusImage);
 
-  let state = normalizeLobbyState({ players: [null, null], isHost: !communityRoom });
+  let state = normalizeLobbyState({ players: [null, null], isHost: !communityRoom, canJoin: !communityRoom });
   let busy = false;
 
   function canCancelSeat(slot) {
@@ -110,7 +112,16 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   details.append(roster);
 
   const controls = element("div", "whack-duel-controls");
-  const readyButton = button("whack-duel-cta whack-duel-ready", communityRoom ? "报名" : "准备", { type: "ready" });
+  const readyButton = element("button", "whack-duel-cta whack-duel-ready", communityRoom ? "报名" : "准备");
+  readyButton.type = "button";
+  readyButton.addEventListener("click", () => {
+    if (communityRoom && state.canJoin) {
+      const slot = state.players.indexOf(null);
+      if (slot !== -1) dispatch({ type: "join", slot });
+    } else {
+      dispatch({ type: "ready" });
+    }
+  });
   const startButton = button("whack-duel-cta whack-duel-start", "开始对战", { type: "start" });
   controls.append(readyButton, startButton);
   const rules = element("section", "whack-duel-rules");
@@ -174,9 +185,9 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
       }
     }
     const hideReady = state.inProgress || (state.isHost && state.ready && !state.canReady) ||
-      (!state.isHost && !state.ready && !state.canReady);
+      (!communityRoom && !state.isHost && !state.ready && !state.canReady);
     readyButton.hidden = hideReady;
-    readyButton.disabled = busy || !canAct || !state.canReady || hideReady;
+    readyButton.disabled = busy || !canAct || hideReady || !(state.canReady || (communityRoom && state.canJoin));
     readyButton.setAttribute("aria-pressed", String(state.ready));
     readyButton.textContent = state.ready
       ? (communityRoom ? "取消报名" : "取消准备")
@@ -227,6 +238,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   renderPlayers();
   return {
     element: lobby,
+    debugConnection,
     dialogs,
     updateBranding({ title: nextTitle, iconUrl, rules: nextRules }) {
       if (nextTitle) heading.textContent = nextTitle;

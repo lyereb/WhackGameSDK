@@ -15,7 +15,6 @@
 
 .whack-duel-layout {
   --duel-lineup-width: 26rem;
-  --duel-rules-height: 11.4rem;
   grid-area: 1 / 1;
 }
 
@@ -129,6 +128,7 @@
 .whack-duel-log-dialog::backdrop { background: #1a293b99; }
 .whack-duel-log-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .whack-duel-log-header h2 { margin: 0; font-size: 1rem; }
+.whack-duel-debug-connection .whack-sdk-header { padding-inline: 0; }
 .whack-duel-debug-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.75rem; }
 .whack-duel-log-heading { margin: 0; font-size: 0.875rem; }
 .whack-duel-log-content {
@@ -297,8 +297,8 @@
   flex-direction: column;
   justify-content: center;
   gap: 0.35rem;
-  height: var(--duel-rules-height);
-  padding: 0.75rem clamp(0.75rem, 4.3cqi, 1.6rem);
+  max-height: clamp(4.75rem, 19dvh, 8rem);
+  padding: 0.55rem clamp(0.75rem, 4.3cqi, 1.6rem);
   border: 1px solid #d8e1eb;
   border-radius: clamp(0.75rem, 4.3cqi, 1.5rem);
   background: linear-gradient(145deg, #eff4f9, #eaf0f6);
@@ -398,7 +398,6 @@
 @media (max-height: 44rem) {
   .whack-duel-layout {
     --duel-lineup-width: 20rem;
-    --duel-rules-height: clamp(8.7rem, 30.6cqi, 9.375rem);
   }
 
   .whack-duel-logo { width: min(30%, 6.5rem); }
@@ -413,7 +412,6 @@
 @media (orientation: landscape) and (max-height: 29rem) {
   .whack-duel-layout {
     --duel-lineup-width: 14rem;
-    --duel-rules-height: 6.9rem;
   }
 
   .whack-duel-logo { width: 3.5rem; }

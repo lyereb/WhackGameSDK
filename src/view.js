@@ -40,7 +40,10 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
   return {
     mount(nextActions) {
       actions = nextActions;
-      retry.addEventListener("click", actions.reconnect);
+      retry.addEventListener("click", () => {
+        retry.closest("dialog")?.close();
+        actions.reconnect();
+      });
       root.append(shell);
     },
     setConnection(state, canRetry = state === "closed") {
@@ -55,6 +58,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     },
     showLobby() {
       settlementView = undefined;
+      lobby.debugConnection?.append(header);
       screen.dataset.screen = "lobby";
       screen.replaceChildren(lobby.element);
     },
@@ -71,6 +75,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     clearConnectionFailure: lobby.clearConnectionFailure,
     showGame() {
       const container = element("div", "whack-sdk-game");
+      shell.prepend(header);
       screen.dataset.screen = "playing";
       screen.replaceChildren(container);
       return container;
@@ -78,6 +83,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     showSettlement(result) {
       const oldStatus = settlementView?.element.dataset.status;
       settlementView = createDuelSettlement(element, { title, iconUrl, actions, result });
+      if (header.parentElement !== shell) shell.prepend(header);
       screen.dataset.screen = "settlement";
       screen.replaceChildren(settlementView.element);
       if (oldStatus !== result.status) shell.scrollTop = 0;
