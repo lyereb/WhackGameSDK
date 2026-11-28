@@ -2,9 +2,34 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
+import { createTrafficLog } from "../src/traffic-log.js";
 import {
   applyCommunityRoom, communityLobbyState, fetchCommunityRoom, readCommunityRoom, startCommunityRoom, submitCommunityResult,
 } from "../src/community-room.js";
+
+test("HTTP logs show correlated request and response details while hiding credentials", async (t) => {
+  const server = createServer(async (request, response) => {
+    for await (const chunk of request) { void chunk; }
+    response.writeHead(400, { "Content-Type": "text/plain" }).end("server diagnostic text");
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const room = readCommunityRoom(`http://127.0.0.1:${server.address().port}/?group_id=0&game_id=31&id=G_test`);
+  const log = createTrafficLog();
+  let output;
+  log.subscribe((value) => { output = value; });
+  await assert.rejects(applyCommunityRoom(room, "fixture-secret", { index: 2, status: 1 }, undefined, log));
+  assert.match(output, /HTTP 发送 #(\d+)/);
+  const id = output.match(/HTTP 发送 #(\d+)/)[1];
+  assert.match(output, new RegExp(`HTTP 响应 #${id}`));
+  assert.match(output, /\/games\/room\/apply/);
+  assert.match(output, /chat_room_id/);
+  assert.match(output, /"status": 400/);
+  assert.match(output, /server diagnostic text/);
+  assert.match(output, /\[已隐藏\]/);
+  assert.doesNotMatch(output, /fixture-secret/);
+});
 
 test("community links use id for the chat room and keep IDs as decimal strings", () => {
   const origin = "https://game.example.com";

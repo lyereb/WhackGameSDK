@@ -1,4 +1,5 @@
 const maxId = 9_223_372_036_854_775_807n;
+let nextHttpRequestId = 0;
 
 export class RoomConnectionError extends Error {}
 
@@ -46,29 +47,47 @@ function apiMessage(result, fallback) {
 async function postCommunityApi(room, path, authToken, params, signal, log, labels) {
   if (!authToken) throw new Error("缺少游戏登录凭证，请从 App 重新进入。");
   const endpoint = path === "/games/room/info" ? room.endpoint : new URL(path, room.endpoint);
-  log?.write(`HTTP 发送 POST ${path}`, { ...params, endpoint: endpoint.origin + endpoint.pathname });
+  const requestId = ++nextHttpRequestId;
+  const headers = {
+    Authorization: `Bearer ${authToken}`,
+    "Content-Type": "application/x-www-form-urlencoded",
+  };
+  const body = new URLSearchParams(params);
+  log?.write(`HTTP 发送 #${requestId}`, {
+    method: "POST", url: endpoint.href, headers, form: params, body: body.toString(),
+  });
   const response = await fetch(endpoint, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${authToken}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams(params),
+    headers,
+    body,
     signal,
     redirect: "error",
     cache: "no-store",
   }).catch(error => {
+    log?.write(`HTTP 失败 #${requestId}`, {
+      url: endpoint.href, error: signal?.aborted ? "请求已取消或超时" : error?.message ?? "网络错误",
+    });
     if (signal?.aborted) throw error;
     throw new RoomConnectionError(`${labels.httpError}。 ${error?.message ?? ""}`.trim(), { cause: error });
   });
   let result;
+  let responseText;
   try {
-    result = await response.json();
-  } catch {
-    result = undefined;
+    responseText = await response.text();
+  } catch (error) {
+    log?.write(`HTTP 失败 #${requestId}`, {
+      url: endpoint.href, status: response.status, error: "读取响应内容失败",
+    });
+    throw error;
   }
+  try { result = JSON.parse(responseText); } catch { result = undefined; }
+  log?.write(`HTTP 响应 #${requestId}`, {
+    url: endpoint.href,
+    status: response.status,
+    headers: Object.fromEntries(response.headers),
+    body: result === undefined ? responseText : result,
+  });
   if (!response.ok) {
-    log?.write("HTTP 响应", result === undefined ? { status: response.status } : { status: response.status, body: result });
     const RequestError = response.status >= 500 ? RoomConnectionError : Error;
     if (labels.useServerMsg && typeof result?.msg === "string" && result.msg.trim()) {
       throw new RequestError(result.msg.trim());
@@ -76,10 +95,8 @@ async function postCommunityApi(room, path, authToken, params, signal, log, labe
     throw new RequestError(`${labels.httpError}（HTTP ${response.status}）。`);
   }
   if (result === undefined) {
-    log?.write("HTTP 响应", { status: response.status, error: "响应格式无效" });
     throw new Error(labels.invalidFormat);
   }
-  log?.write("HTTP 响应", { status: response.status, body: result });
   if (result?.code !== 0) {
     if (labels.useServerMsg) throw new Error(apiMessage(result, labels.codeError));
     const suffix = Number.isSafeInteger(result?.code) ? `（错误码 ${result.code}）` : "";

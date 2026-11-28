@@ -16,7 +16,9 @@ export function createTrafficLog() {
     } catch {
       detail = "[数据无法显示]";
     }
-    entries.push(`[${new Date().toLocaleTimeString()}] ${label}\n${detail.slice(0, 12000)}`);
+    const limit = 100000;
+    if (detail.length > limit) detail = detail.slice(0, limit) + "\n[内容过长，已截断]";
+    entries.push(`[${new Date().toLocaleTimeString()}] ${label}\n${detail}`);
     if (entries.length > 100) entries.shift();
     changed(entries.join("\n\n"));
   }
