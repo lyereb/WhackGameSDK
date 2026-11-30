@@ -1,6 +1,6 @@
 {
   "name": "whack-game-sdk",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "description": "Browser SDK for server-driven game rounds",
   "type": "module",
   "exports": {

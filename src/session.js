@@ -394,8 +394,11 @@ export function createSession({
     }
     view.setLobbyError("");
     try {
-      if (await handler(action) === false && phase === "lobby") {
-        view.showToast?.(windowAction ? "当前无法操作游戏窗口" : "当前无法完成此操作");
+      const detail = action.type === "minimize" ? { ...action, status: Number(lobbyState.ready) } : action;
+      if (await handler(detail) === false && phase === "lobby") {
+        const message = action.type === "minimize" ? "当前无法最小化游戏" :
+          action.type === "exit" ? "当前无法关闭游戏" : "当前无法完成此操作";
+        view.showToast?.(message);
       }
     } catch (error) {
       if (useCommunityHandler && error?.name === "AbortError") return;
@@ -564,7 +567,7 @@ export function createSession({
     const detail = { gameId, roundId: round.id, status: round.settlement.status };
     enterLobby();
     try {
-      await settlement.onExit?.(detail);
+      if (await settlement.onExit?.(detail) === false && phase === "lobby") view.showToast?.("当前无法关闭游戏");
     } catch (error) {
       report(error, "exitSettlement");
       if (phase === "lobby") view.showToast?.("关闭游戏失败，请重试");

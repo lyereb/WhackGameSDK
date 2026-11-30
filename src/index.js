@@ -13,14 +13,6 @@ function requireRoot(root) {
   }
 }
 
-function legacyWindowAction(host, methods) {
-  for (const bridge of [host?.Android, host?.WKWebViewJavascriptBridge]) {
-    for (const method of methods) {
-      if (typeof bridge?.[method] === "function") return () => bridge[method]();
-    }
-  }
-}
-
 export function createGameSdk(options) {
   return buildGameSdk(options);
 }
@@ -80,33 +72,52 @@ function buildGameSdk({
   if (onGuestRequired !== undefined && typeof onGuestRequired !== "function") {
     throw new TypeError("onGuestRequired must be a function");
   }
-  const host = root.ownerDocument.defaultView;
-  const legacyClose = legacyWindowAction(host, ["close", "exit"]);
-  if (legacyClose || appBridge?.available) {
-    let closeRequest;
-    function closeGame(detail) {
-      closeRequest ??= Promise.resolve().then(() =>
-        legacyClose ? legacyClose() : appBridge.call("closeGame", { gameId, ...detail })).finally(() => {
-        closeRequest = undefined;
-      });
-      return closeRequest;
-    }
-    lobby = { ...lobby, onExit: lobby.onExit ?? (() => closeGame({ source: "lobby" })) };
-    settlement = {
-      ...settlement,
-      onExit: settlement.onExit ?? (({ roundId, status }) => closeGame({ source: "settlement", roundId, status })),
-    };
-  }
+  const appUser = createAppUserReader(root.ownerDocument, appBridge, Boolean(room));
+  const nativeGameId = (typeof gameId === "string" && gameId.trim()) ||
+    new URL(root.ownerDocument.URL).searchParams.get("game_id")?.trim() || null;
   const trafficLog = createTrafficLog();
   const view = createView(
     root, title, { ...lobby, communityRoom: Boolean(room) || requireCommunityRoom },
     Boolean(transport), debugEnabled ? trafficLog : undefined,
   );
-  lobby = { ...lobby, onMinimize: lobby.onMinimize ?? legacyWindowAction(host, ["hide"]) ?? view.minimize };
+  function minimizeGame({ status }) {
+    const native = appUser.getNativeBridge();
+    if (typeof native?.hide === "function") return native.hide(nativeGameId, status);
+    if (native || appBridge?.available) view.showToast("宿主未提供最小化接口");
+    else view.minimize();
+  }
+
+  let closeRequest;
+  function closeGame(detail) {
+    const native = appUser.getNativeBridge();
+    if (native && typeof native.close !== "function") {
+      view.showToast("宿主未提供关闭游戏接口");
+      return;
+    }
+    if (!native && !appBridge?.available) {
+      if (detail.source === "lobby") view.showToast("当前环境无法关闭游戏");
+      return;
+    }
+    closeRequest ??= Promise.resolve().then(() =>
+      native ? native.close(nativeGameId) : appBridge.call("closeGame", { gameId, ...detail })).finally(() => {
+      closeRequest = undefined;
+    });
+    return closeRequest;
+  }
+
+  lobby = {
+    ...lobby,
+    onMinimize: lobby.onMinimize ?? minimizeGame,
+    onExit: lobby.onExit ?? (() => closeGame({ source: "lobby" })),
+  };
+  settlement = {
+    ...settlement,
+    onExit: settlement.onExit ?? (({ roundId, status }) => closeGame({ source: "settlement", roundId, status })),
+  };
   return createSession({
     gameId, game, transport, lobby, settlement, onAppUser, onGuestRequired, onMessage, onError, room, trafficLog, startupError,
     roomWsUrl: resolvedRoomWsUrl,
-    appUser: createAppUserReader(root.ownerDocument, appBridge, Boolean(room)),
+    appUser,
     view,
   });
 }

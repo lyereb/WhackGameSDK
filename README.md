@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.16.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.17.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -220,7 +220,7 @@ sdk.start();
 // 宿主卸载页面时调用 sdk.destroy() 和 appBridge.destroy()。
 ```
 
-SDK 支持直接调用已注入的 `hide()` 最小化和 `close()` 或 `exit()` 关闭游戏。没有 `hide()` 时，SDK 可把大厅收起到「展开大厅」按钮。没有直接关闭方法时，大厅可通过通信桥调用 `closeGame`，参数为 `{ gameId, source: "lobby" }`。结算退出额外提供 `roundId` 和 `status`，其中 `source` 为 `"settlement"`。显式传入的 `lobby.onMinimize`、`lobby.onExit` 或 `settlement.onExit` 优先生效。App 有既有桥时，可传入提供 `available` 和异步 `call(method, params)` 的适配对象。
+在提供 `JSQueryInitInfo` 的同一个宿主对象上，最小化调用 `hide(gameId, status)`，其中 `gameId` 是字符串，`status` 为 `0` 表示未报名、`1` 表示已报名。大厅关闭和结算退出均调用 `close(gameId)`。这些方法返回 `false` 或不可用时，SDK 会提示操作未完成。普通浏览器环境可把大厅收起到「展开大厅」按钮。只接入通信桥的游戏仍可通过 `closeGame` 关闭，参数为 `{ gameId, source: "lobby" }`，结算退出额外提供 `roundId` 和 `status`，其中 `source` 为 `"settlement"`。显式传入的 `lobby.onMinimize`、`lobby.onExit` 或 `settlement.onExit` 优先生效。
 
 ### 原生入口与消息约定
 
