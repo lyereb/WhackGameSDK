@@ -13,6 +13,14 @@ function requireRoot(root) {
   }
 }
 
+function legacyWindowAction(host, methods) {
+  for (const bridge of [host?.Android, host?.WKWebViewJavascriptBridge]) {
+    for (const method of methods) {
+      if (typeof bridge?.[method] === "function") return () => bridge[method]();
+    }
+  }
+}
+
 export function createGameSdk(options) {
   return buildGameSdk(options);
 }
@@ -72,10 +80,13 @@ function buildGameSdk({
   if (onGuestRequired !== undefined && typeof onGuestRequired !== "function") {
     throw new TypeError("onGuestRequired must be a function");
   }
-  if (appBridge?.available) {
+  const host = root.ownerDocument.defaultView;
+  const legacyClose = legacyWindowAction(host, ["close", "exit"]);
+  if (legacyClose || appBridge?.available) {
     let closeRequest;
     function closeGame(detail) {
-      closeRequest ??= Promise.resolve().then(() => appBridge.call("closeGame", { gameId, ...detail })).finally(() => {
+      closeRequest ??= Promise.resolve().then(() =>
+        legacyClose ? legacyClose() : appBridge.call("closeGame", { gameId, ...detail })).finally(() => {
         closeRequest = undefined;
       });
       return closeRequest;
@@ -87,14 +98,16 @@ function buildGameSdk({
     };
   }
   const trafficLog = createTrafficLog();
+  const view = createView(
+    root, title, { ...lobby, communityRoom: Boolean(room) || requireCommunityRoom },
+    Boolean(transport), debugEnabled ? trafficLog : undefined,
+  );
+  lobby = { ...lobby, onMinimize: lobby.onMinimize ?? legacyWindowAction(host, ["hide"]) ?? view.minimize };
   return createSession({
     gameId, game, transport, lobby, settlement, onAppUser, onGuestRequired, onMessage, onError, room, trafficLog, startupError,
     roomWsUrl: resolvedRoomWsUrl,
     appUser: createAppUserReader(root.ownerDocument, appBridge, Boolean(room)),
-    view: createView(
-      root, title, { ...lobby, communityRoom: Boolean(room) || requireCommunityRoom },
-      Boolean(transport), debugEnabled ? trafficLog : undefined,
-    ),
+    view,
   });
 }
 

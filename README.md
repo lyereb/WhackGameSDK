@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.14.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.15.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -163,7 +163,7 @@ lobby: {
 }
 ```
 
-省略 `iconUrl` 时显示 SDK 的默认游戏图标。 `rules` 支持换行，以纯文本显示，较长的规则可在规则栏内滚动。可选的 `onMinimize`、`onExit` 由宿主实现窗口行为，配置后才显示对应按钮。
+省略 `iconUrl` 时显示 SDK 的默认游戏图标。`rules` 支持换行，以纯文本显示，较长的规则可在规则栏内滚动。大厅左上角显示最小化，右上角显示关闭，调试入口位于关闭按钮下方。游戏可用 `onMinimize` 和 `onExit` 覆盖窗口操作。SDK 按钮支持按压回弹，暂不可执行的操作会通过提示说明原因。
 
 大厅通过 `onAction` 抛出本地操作意图。 `{ type: "join", slot: 0 }` 表示加入蓝方，`slot: 1` 表示加入红方。 `{ type: "ready" }` 表示切换准备状态，`{ type: "start" }` 表示申请开局。适配层取得房间状态后调用 `sdk.updateLobby(state)`。 `onAction` 可返回 Promise，等待期间会禁用席位和准备、开局按钮。开局仍由现有的 `round.start` 消息触发。
 
@@ -220,7 +220,7 @@ sdk.start();
 // 宿主卸载页面时调用 sdk.destroy() 和 appBridge.destroy()。
 ```
 
-大厅退出调用 `closeGame`，参数为 `{ gameId, source: "lobby" }`。结算退出额外提供 `roundId` 和 `status`，其中 `source` 为 `"settlement"`。显式传入的 `lobby.onExit` 或 `settlement.onExit` 优先生效。App 有既有桥时，可传入提供 `available` 和异步 `call(method, params)` 的适配对象。
+SDK 支持直接调用已注入的 `hide()` 最小化和 `close()` 或 `exit()` 关闭游戏。没有 `hide()` 时，SDK 可把大厅收起到「展开大厅」按钮。没有直接关闭方法时，大厅可通过通信桥调用 `closeGame`，参数为 `{ gameId, source: "lobby" }`。结算退出额外提供 `roundId` 和 `status`，其中 `source` 为 `"settlement"`。显式传入的 `lobby.onMinimize`、`lobby.onExit` 或 `settlement.onExit` 优先生效。App 有既有桥时，可传入提供 `available` 和异步 `call(method, params)` 的适配对象。
 
 ### 原生入口与消息约定
 

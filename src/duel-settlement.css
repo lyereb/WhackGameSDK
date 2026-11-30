@@ -264,7 +264,7 @@
   color: #fff;
   box-shadow: 0 0.4rem 0.85rem #41699426;
 }
-.whack-settlement-upload:disabled { background: #d6e5f6; color: #3c5574; box-shadow: none; cursor: default; }
+.whack-settlement-upload[aria-disabled="true"] { background: #d6e5f6; color: #3c5574; box-shadow: none; }
 .whack-settlement-exit { background: #e2e9f1; color: #435168; }
 .whack-settlement[data-status="closed"] .whack-settlement-exit { background: #4d5768; color: #fff; }
 .whack-settlement-button:enabled:hover { filter: brightness(0.96); }

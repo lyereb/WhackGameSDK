@@ -32,9 +32,8 @@
   position: absolute;
   z-index: 1;
   inset: 0.5rem 0.625rem auto;
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 0.375rem;
   pointer-events: none;
 }
@@ -67,6 +66,7 @@
 .whack-duel-window {
   display: grid;
   place-items: center;
+  grid-row: 1;
   width: clamp(2.75rem, 7vw, 3.25rem);
   aspect-ratio: 1;
   border-radius: 50%;
@@ -83,15 +83,20 @@
 }
 
 .whack-duel-minimize {
-  margin-inline-end: auto;
+  grid-column: 1;
+  justify-self: start;
   --duel-window-icon: url("./assets/duel/minimize.png");
 }
 
 .whack-duel-exit {
+  grid-column: 2;
+  justify-self: end;
   --duel-window-icon: url("./assets/duel/exit.png");
 }
 
 .whack-duel-log-button {
+  grid-area: 2 / 2;
+  justify-self: end;
   padding: 0.4rem 0.7rem;
   border: 1px solid #9eacbc;
   border-radius: 1rem;
@@ -190,12 +195,11 @@
 }
 
 .whack-duel-seat[data-slot="1"] { background-position: right center; }
-.whack-duel-seat:disabled { cursor: default; }
-.whack-duel-seat:enabled:hover { box-shadow: 0 0 0 4px color-mix(in srgb, var(--duel-seat-color) 16%, transparent); }
-.whack-duel-seat[data-cancelable="true"]:enabled {
+.whack-duel-seat[aria-disabled="false"]:hover { box-shadow: 0 0 0 4px color-mix(in srgb, var(--duel-seat-color) 16%, transparent); }
+.whack-duel-seat[data-cancelable="true"][aria-disabled="false"] {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--duel-seat-color) 28%, transparent);
 }
-.whack-duel-seat[data-cancelable="true"]:enabled:hover {
+.whack-duel-seat[data-cancelable="true"][aria-disabled="false"]:hover {
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--duel-seat-color) 36%, transparent);
 }
 
@@ -358,10 +362,10 @@
 
 .whack-duel-ready { --duel-cta: #c64e48; }
 .whack-duel-start { --duel-cta: #337bc3; }
-.whack-duel-ready:disabled { --duel-cta: #fbb5b0; color: #6f332f; }
-.whack-duel-start:disabled { --duel-cta: #b9d5f1; color: #294b70; }
-.whack-duel-cta:disabled { cursor: default; box-shadow: none; }
-.whack-duel-cta:enabled:hover { filter: brightness(0.95); }
+.whack-duel-ready[aria-disabled="true"] { --duel-cta: #fbb5b0; color: #6f332f; }
+.whack-duel-start[aria-disabled="true"] { --duel-cta: #b9d5f1; color: #294b70; }
+.whack-duel-cta[aria-disabled="true"] { box-shadow: none; }
+.whack-duel-cta:not([aria-disabled="true"]):hover { filter: brightness(0.95); }
 .whack-duel-window:hover { background: #dfe7f1a0; }
 .whack-duel button:focus-visible { outline: 2px solid #245e97; outline-offset: 3px; }
 

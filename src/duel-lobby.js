@@ -1,13 +1,24 @@
 import { createGameIcon } from "./duel-brand.js";
 import { normalizeLobbyState } from "./duel-state.js";
 
-export function createDuelLobby(element, title, options, dispatch, trafficLog) {
+export function createDuelLobby(element, title, options, dispatch, trafficLog, showToast) {
   const dialogs = [];
   let debugConnection;
+  function activate(control, action) {
+    const reason = control.dataset.unavailableReason;
+    if (reason) showToast?.(reason);
+    else dispatch(action);
+  }
+
+  function setUnavailable(control, reason) {
+    control.setAttribute("aria-disabled", String(Boolean(reason)));
+    control.dataset.unavailableReason = reason;
+  }
+
   function button(className, label, action) {
     const control = element("button", className, label);
     control.type = "button";
-    control.addEventListener("click", () => dispatch(action));
+    control.addEventListener("click", () => activate(control, action));
     return control;
   }
 
@@ -15,16 +26,11 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   const layout = element("div", "whack-duel-layout");
   lobby.append(layout);
   const toolbar = element("header", "whack-duel-toolbar");
-  if (options.onMinimize) {
-    const minimize = button("whack-duel-window whack-duel-minimize", undefined, { type: "minimize" });
-    minimize.setAttribute("aria-label", "最小化大厅");
-    toolbar.append(minimize);
-  }
-  if (options.onExit) {
-    const exit = button("whack-duel-window whack-duel-exit", undefined, { type: "exit" });
-    exit.setAttribute("aria-label", "退出大厅");
-    toolbar.append(exit);
-  }
+  const minimize = button("whack-duel-window whack-duel-minimize", undefined, { type: "minimize" });
+  minimize.setAttribute("aria-label", "最小化大厅");
+  const exit = button("whack-duel-window whack-duel-exit", undefined, { type: "exit" });
+  exit.setAttribute("aria-label", "关闭游戏");
+  toolbar.append(minimize, exit);
   if (trafficLog) {
     const logButton = element("button", "whack-duel-log-button", "调试");
     logButton.type = "button";
@@ -54,7 +60,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     toolbar.append(logButton);
     dialogs.push(dialog);
   }
-  if (toolbar.childElementCount) lobby.prepend(toolbar);
+  lobby.prepend(toolbar);
 
   const hero = element("div", "whack-duel-hero");
   const logo = element("div", "whack-duel-logo");
@@ -74,7 +80,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
   versus.append(versusImage);
 
   let state = normalizeLobbyState({ players: [null, null], isHost: !communityRoom, canJoin: !communityRoom });
-  let busy = false;
+  let busyReason = "";
 
   function canCancelSeat(slot) {
     return communityRoom &&
@@ -89,7 +95,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     const join = element("button", "whack-duel-seat");
     join.type = "button";
     join.addEventListener("click", () => {
-      dispatch(canCancelSeat(slot) ? { type: "ready" } : { type: "join", slot });
+      activate(join, canCancelSeat(slot) ? { type: "ready" } : { type: "join", slot });
     });
     join.dataset.slot = String(slot);
     join.setAttribute("aria-label", `加入${team}`);
@@ -159,11 +165,14 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
 
   function updateControls() {
     lobby.dataset.role = state.isHost ? "host" : "guest";
+    const blocked = busyReason || (state.inProgress ? startedLabel : !canAct ? "当前大厅暂不可操作" : "");
     for (const [slot, { join, ready, team }] of seats.entries()) {
       const player = state.players[slot];
       const cancelable = canCancelSeat(slot);
       const joinable = state.canJoin && !player;
-      join.disabled = busy || !canAct || state.inProgress || (!joinable && !cancelable);
+      setUnavailable(join, blocked || (joinable || cancelable ? "" : player
+        ? "这个座位已有玩家"
+        : state.ready ? "你已报名" : "当前无法加入座位"));
       if (cancelable) {
         join.dataset.cancelable = "true";
         join.setAttribute("title", "点击头像取消报名");
@@ -178,13 +187,14 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     const hideReady = state.inProgress || (state.isHost && state.ready && !state.canReady) ||
       (!state.isHost && !state.ready && (communityRoom || !state.canReady));
     readyButton.hidden = hideReady;
-    readyButton.disabled = busy || !canAct || hideReady || !state.canReady;
+    setUnavailable(readyButton, blocked || (hideReady || !state.canReady ? "当前无法更改报名状态" : ""));
     readyButton.setAttribute("aria-pressed", String(state.ready));
     readyButton.textContent = state.ready
       ? (communityRoom ? "取消报名" : "取消准备")
       : (communityRoom ? "报名" : "准备");
     startButton.hidden = state.inProgress || !state.isHost;
-    startButton.disabled = busy || !canAct || startButton.hidden || !state.canStart || !state.players.every(Boolean);
+    setUnavailable(startButton, blocked || (!state.isHost ? "只有房主可以开始对战" :
+      !state.players.every(Boolean) ? "等待玩家加入" : !state.canStart ? "当前无法开始对战" : ""));
     const visibleCount = Number(!readyButton.hidden) + Number(!startButton.hidden);
     controls.dataset.count = String(visibleCount);
     controls.hidden = visibleCount === 0;
@@ -258,8 +268,8 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
     clearConnectionFailure() {
       closeNoticeOfKind("connection");
     },
-    setBusy(value) {
-      busy = value;
+    setBusy(value, reason = "正在处理，请稍候") {
+      busyReason = value ? reason : "";
       updateControls();
     },
     setError(message) {

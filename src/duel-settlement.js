@@ -130,7 +130,7 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
     element: panel,
     setUploadStatus(value, failed) {
       if (!upload) return;
-      upload.disabled = value !== "ready";
+      upload.setAttribute("aria-disabled", String(value !== "ready"));
       upload.textContent = uploadLabels[value];
       feedback.textContent = failed ? "上传失败，请重试。" : "";
       feedback.hidden = !failed;

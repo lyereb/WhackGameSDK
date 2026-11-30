@@ -68,17 +68,24 @@ function findAll(root, predicate, results = []) {
   return results;
 }
 
+function unavailable(control) {
+  return control.getAttribute("aria-disabled") === "true";
+}
+
 function byClass(root, name) {
   return findAll(root, (node) => node.className.split(" ").includes(name));
 }
 
 test("community duel lobby distinguishes host and guest controls, host badge, and two-seat start requirement", () => {
   const dispatched = [];
+  const toasts = [];
   const lobby = createDuelLobby(
     createFakeElement,
     "猜猜乐",
     { communityRoom: true },
     (action) => dispatched.push(action),
+    undefined,
+    (message) => toasts.push(message),
   );
 
   const seats = byClass(lobby.element, "whack-duel-seat");
@@ -89,8 +96,8 @@ test("community duel lobby distinguishes host and guest controls, host badge, an
   const [startButton] = byClass(lobby.element, "whack-duel-start");
 
   assert.equal(controls.hidden, true);
-  assert.equal(readyButton.disabled, true);
-  assert.ok(seats.every((seat) => seat.disabled));
+  assert.equal(unavailable(readyButton), true);
+  assert.ok(seats.every(unavailable));
 
   // Host seated in left slot 0 alone: host badge visible, cancel button hidden, start button visible but disabled.
   lobby.update(normalizeLobbyState({
@@ -108,10 +115,13 @@ test("community duel lobby distinguishes host and guest controls, host badge, an
   assert.equal(hostBadges[1].hidden, true);
   assert.equal(readyButton.hidden, true);
   assert.equal(startButton.hidden, false);
-  assert.equal(startButton.disabled, true);
+  assert.equal(unavailable(startButton), true);
   assert.equal(controls.dataset.count, "1");
-  assert.equal(seats[0].disabled, true);
-  assert.equal(seats[1].disabled, true);
+  assert.equal(unavailable(seats[0]), true);
+  assert.equal(unavailable(seats[1]), true);
+  startButton.click();
+  assert.deepEqual(toasts, ["等待玩家加入"]);
+  assert.deepEqual(dispatched, []);
 
   // Opponent fills right slot 1: host can now click start.
   lobby.update(normalizeLobbyState({
@@ -128,7 +138,7 @@ test("community duel lobby distinguishes host and guest controls, host badge, an
   }));
   assert.equal(readyButton.hidden, true);
   assert.equal(startButton.hidden, false);
-  assert.equal(startButton.disabled, false);
+  assert.equal(unavailable(startButton), false);
   startButton.click();
   assert.deepEqual(dispatched, [{ type: "start" }]);
 
@@ -146,8 +156,8 @@ test("community duel lobby distinguishes host and guest controls, host badge, an
   assert.equal(startButton.hidden, true);
   assert.equal(readyButton.hidden, true);
   assert.equal(controls.hidden, true);
-  assert.equal(seats[0].disabled, true);
-  assert.equal(seats[1].disabled, false);
+  assert.equal(unavailable(seats[0]), true);
+  assert.equal(unavailable(seats[1]), false);
   seats[1].click();
   assert.deepEqual(dispatched.at(-1), { type: "join", slot: 1 });
 
@@ -165,15 +175,15 @@ test("community duel lobby distinguishes host and guest controls, host badge, an
     canStart: false,
   }));
   assert.equal(startButton.hidden, true);
-  assert.equal(seats[0].disabled, true);
+  assert.equal(unavailable(seats[0]), true);
   assert.equal(seats[0].dataset.cancelable, undefined);
-  assert.equal(seats[1].disabled, false);
+  assert.equal(unavailable(seats[1]), false);
   assert.equal(seats[1].dataset.cancelable, "true");
   seats[1].click();
   assert.deepEqual(dispatched.at(-1), { type: "ready" });
 
   assert.equal(readyButton.hidden, false);
-  assert.equal(readyButton.disabled, false);
+  assert.equal(unavailable(readyButton), false);
   assert.equal(readyButton.textContent, "取消报名");
   assert.equal(controls.hidden, false);
   assert.equal(controls.dataset.count, "1");
@@ -195,6 +205,6 @@ test("standalone duel lobby keeps both ready and start buttons visible by defaul
   assert.equal(readyButton.hidden, false);
   assert.equal(readyButton.textContent, "准备");
   assert.equal(startButton.hidden, false);
-  assert.equal(startButton.disabled, true);
+  assert.equal(unavailable(startButton), true);
   assert.equal(controls.dataset.count, "2");
 });

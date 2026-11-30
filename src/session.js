@@ -168,6 +168,7 @@ export function createSession({
     }
     if (phase === "lobby") {
       view.setLobbyError("房间已释放。");
+      view.setLobbyBusy(true, "房间已释放");
     } else if (phase === "playing" || phase === "waiting") {
       applySettlement({
         status: "closed",
@@ -181,7 +182,7 @@ export function createSession({
   function connectCommunityWim(wimToken) {
     if (transport || !room || roomReleased || phase === "destroyed") return;
     if (!wimToken) {
-      view.setLobbyBusy(true);
+      view.setLobbyBusy(true, "缺少 WIM 登录凭证，请重新连接");
       view.setConnection("closed", true);
       roomConnectionFailed(new Error("房间信息缺少 WIM 登录凭证（user.wim.token）。"), "connectWim");
       return;
@@ -201,7 +202,8 @@ export function createSession({
             return;
           }
           view.setConnection(status);
-          if (phase === "lobby") view.setLobbyBusy(status !== "open");
+          if (phase === "lobby") view.setLobbyBusy(status !== "open", status === "closed"
+            ? "服务器已断开，请重新连接" : "正在连接服务器");
           if (error) roomConnectionFailed(error, "connectWim");
           if (status === "open") view.clearConnectionFailure?.();
         },
@@ -220,7 +222,7 @@ export function createSession({
       });
       wimClient.connect(wimToken);
     } catch (error) {
-      view.setLobbyBusy(true);
+      view.setLobbyBusy(true, "服务器连接失败，请重新连接");
       view.setConnection("closed", false);
       roomConnectionFailed(error, "connectWim");
     }
@@ -230,7 +232,10 @@ export function createSession({
     localProfile = profile;
     localPlayerId = profile.id;
     roomAuthToken = authToken || null;
-    if (!transport) view.setConnection("connecting");
+    if (!transport) {
+      view.setLobbyBusy(true, "正在获取房间信息");
+      view.setConnection("connecting");
+    }
     try {
       const { info, wimToken } = await runRoomRequest(
         (signal) => fetchCommunityRoom(room, authToken, profile.id, signal, trafficLog),
@@ -241,6 +246,7 @@ export function createSession({
       view.setLobbyBusy(false);
       if (info.status === 254 || info.status === 255) {
         roomReleased = true;
+        view.setLobbyBusy(true, "房间已释放");
       } else if (info.status !== 250 || wimClient) {
         connectCommunityWim(wimToken);
         return;
@@ -248,7 +254,10 @@ export function createSession({
       if (!transport) view.setConnection("open");
     } catch (error) {
       if (phase === "destroyed" || roomReleased || error?.name === "AbortError") return;
-      if (!transport) view.setConnection("closed", Boolean(authToken));
+      if (!transport) {
+        view.setLobbyBusy(true, "无法获取房间信息，请重新连接");
+        view.setConnection("closed", Boolean(authToken));
+      }
       roomConnectionFailed(error, "fetchRoomInfo");
     }
   }
@@ -333,7 +342,24 @@ export function createSession({
   function clearLobbyAction() {
     if (!pendingLobbyAction) return;
     pendingLobbyAction = undefined;
-    view.setLobbyBusy(Boolean(wimClient && !wimClient.joined));
+    view.setLobbyBusy(Boolean(wimClient && !wimClient.joined), wimClient?.status === "closed"
+      ? "服务器已断开，请重新连接" : "正在连接服务器");
+  }
+
+  function lobbyBlockReason(action, handler, windowAction, useCommunityHandler) {
+    if (!handler) return action.type === "exit" ? "当前环境无法关闭游戏" : "当前大厅暂不可操作";
+    if (windowAction) return "";
+    if (pendingLobbyAction) return "正在处理，请稍候";
+    if (roomReleased) return "房间已释放";
+    if (room && !roomInfo) return "房间信息尚未就绪";
+    if (useCommunityHandler && wimClient && !wimClient.joined) return "聊天室尚未连接";
+    if (action.type === "start") {
+      if (!lobbyState.isHost) return "只有房主可以开始对战";
+      if (!lobbyState.players.every(Boolean)) return "等待玩家加入";
+      if (!lobbyState.canStart) return "当前无法开始对战";
+    }
+    if (action.type === "ready" && lobbyState.isHost && lobbyState.ready && !lobbyState.canReady) return "房主不能取消报名";
+    return "";
   }
 
   async function lobbyAction(action) {
@@ -341,11 +367,13 @@ export function createSession({
     if (action.type === "inspectAppUser") {
       const result = appUser?.inspect?.();
       if (result) trafficLog?.write(result.ok ? "JSQueryInitInfo 调用成功" : "JSQueryInitInfo 调用失败", result);
+      if (!result?.ok) view.showToast?.(result?.message ?? "当前无法读取 App 登录信息");
       return;
     }
     if (action.type === "scanBridges") {
       const result = appUser?.scanBridges?.();
       if (result) trafficLog?.write(result.bridges.length ? "原生桥扫描结果" : "未发现原生桥对象", result);
+      if (!result?.bridges.length) view.showToast?.("未发现原生桥对象");
       return;
     }
     const windowAction = action.type === "minimize" || action.type === "exit";
@@ -353,10 +381,11 @@ export function createSession({
     const handler = windowAction
       ? (action.type === "minimize" ? lobby.onMinimize : lobby.onExit)
       : (lobby.onAction ?? (room ? communityLobbyAction : undefined));
-    if (!handler || (!windowAction && (pendingLobbyAction || (room && (!roomInfo || roomReleased))))) return;
-    if (useCommunityHandler && wimClient && !wimClient.joined) return;
-    if (action.type === "start" && (!lobbyState.isHost || !lobbyState.players.every(Boolean))) return;
-    if (action.type === "ready" && lobbyState.isHost && lobbyState.ready && !lobbyState.canReady) return;
+    const blocked = lobbyBlockReason(action, handler, windowAction, useCommunityHandler);
+    if (blocked) {
+      view.showToast?.(blocked);
+      return;
+    }
 
     const request = windowAction ? undefined : {};
     if (request) {
@@ -365,19 +394,24 @@ export function createSession({
     }
     view.setLobbyError("");
     try {
-      await handler(action);
+      if (await handler(action) === false && phase === "lobby") {
+        view.showToast?.(windowAction ? "当前无法操作游戏窗口" : "当前无法完成此操作");
+      }
     } catch (error) {
       if (useCommunityHandler && error?.name === "AbortError") return;
       if (phase === "lobby" && (!request || pendingLobbyAction === request)) {
         if (useCommunityHandler && error instanceof RoomConnectionError) {
           roomConnectionFailed(error, "lobbyAction");
+          view.showToast?.(error.message);
           return;
         }
-        const message = useCommunityHandler && error?.constructor === Error && error.message
-          ? error.message
-          : "大厅操作失败，请重试。";
+        let message = "大厅操作失败，请重试。";
+        if (useCommunityHandler && error?.constructor === Error && error.message) message = error.message;
+        else if (action.type === "exit") message = "关闭游戏失败，请重试";
+        else if (action.type === "minimize") message = "最小化失败，请重试";
         if (useCommunityHandler) trafficLog?.write("HTTP 请求失败", { message });
         view.setLobbyError(message);
+        view.showToast?.(message);
       }
       report(error, "lobbyAction");
     } finally {
@@ -436,7 +470,10 @@ export function createSession({
     const current = round;
     const pending = current?.communityFinish;
     const waiting = () => round === current && phase === "waiting" && !roomReleased;
-    if (!waiting() || !pending || scoreRequest) return;
+    if (!waiting() || !pending || scoreRequest) {
+      if (refreshRules) view.showToast?.(scoreRequest ? "正在提交成绩，请稍候" : "当前没有待提交的成绩");
+      return;
+    }
     const request = new AbortController();
     scoreRequest = request;
     const timeout = setTimeout(() => request.abort(), 10000);
@@ -463,6 +500,7 @@ export function createSession({
       if (request.signal.aborted || error instanceof RoomConnectionError) {
         roomConnectionFailed(new Error(message), "submitCommunityResult");
       } else report(new Error(message), "submitCommunityResult");
+      if (refreshRules) view.showToast?.(message);
     } finally {
       clearTimeout(timeout);
       if (scoreRequest === request) scoreRequest = undefined;
@@ -493,7 +531,12 @@ export function createSession({
 
   async function uploadSettlement() {
     const current = round;
-    if (!current?.settlement || current.settlement.status === "closed" || uploadStatus(current) !== "ready") return;
+    const state = current?.settlement && current.settlement.status !== "closed" ? uploadStatus(current) : "unavailable";
+    if (state !== "ready") {
+      view.showToast?.(state === "uploading" ? "正在上传成绩，请稍候" : state === "uploaded" ? "成绩已上传" :
+        !settlement.onUpload ? "当前游戏未接入排行榜" : "成绩尚未就绪");
+      return;
+    }
     const { players, localSlot, scores, status } = current.settlement;
     const score = scores[localSlot];
     current.uploading = true;
@@ -504,6 +547,7 @@ export function createSession({
       current.uploadedScore = score;
     } catch (error) {
       failed = true;
+      if (round === current) view.showToast?.("上传失败，请重试");
       report(error, "uploadSettlement");
     } finally {
       current.uploading = false;
@@ -523,6 +567,7 @@ export function createSession({
       await settlement.onExit?.(detail);
     } catch (error) {
       report(error, "exitSettlement");
+      if (phase === "lobby") view.showToast?.("关闭游戏失败，请重试");
     }
   }
 
@@ -752,17 +797,20 @@ export function createSession({
       });
       view.showLobby();
       if (startupError) {
-        view.setLobbyBusy(true);
+        view.setLobbyBusy(true, "服务器连接失败");
         view.setConnection("closed", false);
         roomConnectionFailed(startupError.error, startupError.operation);
         return;
       }
-      if (room) view.setLobbyBusy(true);
+      if (room) view.setLobbyBusy(true, "正在读取 App 登录信息");
       if (transport) connect();
       if (phase !== "destroyed") {
         if (room && appUser) {
           appUserTimer = setTimeout(() => {
-            if (!transport) view.setConnection("closed", false);
+            if (!transport) {
+              view.setLobbyBusy(true, "等待 App 登录信息超时");
+              view.setConnection("closed", false);
+            }
             roomConnectionFailed(new Error("等待 App 登录信息超时。"), "读取 App 登录信息");
           }, 10000);
         }
@@ -775,6 +823,7 @@ export function createSession({
           async onGuestRequired() {
             clearTimeout(appUserTimer);
             if (room) {
+              view.setLobbyBusy(true, "请从 App 的房间卡片进入");
               if (!transport) view.setConnection("closed", false);
               roomConnectionFailed(new Error("缺少 App 登录信息，请从 App 的房间卡片进入。"), "读取 App 登录信息");
             }
@@ -787,6 +836,7 @@ export function createSession({
           onError(error) {
             clearTimeout(appUserTimer);
             if (room) {
+              view.setLobbyBusy(true, "无法读取 App 登录信息");
               if (!transport) view.setConnection("closed", false);
               roomConnectionFailed(error, "queryAppInitInfo");
             } else report(error, "queryAppInitInfo");
