@@ -58,7 +58,8 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     },
     showLobby() {
       settlementView = undefined;
-      lobby.debugConnection?.append(header);
+      if (lobby.debugConnection) lobby.debugConnection.append(header);
+      else header.remove();
       screen.dataset.screen = "lobby";
       screen.replaceChildren(lobby.element);
     },

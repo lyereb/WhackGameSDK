@@ -36,8 +36,8 @@ try {
     $configPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:WHACK_PACK_CONFIG)
     $source = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:WHACK_PACK_SOURCE)
     $packages = @(
-        @{ archive = $env:WHACK_PACK_TEST_ARCHIVE; api = 'https://api-test.whackgroup.com' }
-        @{ archive = $env:WHACK_PACK_ARCHIVE; api = 'https://api.whackgroup.com' }
+        @{ archive = $env:WHACK_PACK_TEST_ARCHIVE; api = 'https://api-test.whackgroup.com'; debugEnabled = $true }
+        @{ archive = $env:WHACK_PACK_ARCHIVE; api = 'https://api.whackgroup.com'; debugEnabled = $false }
     )
     if (-not [IO.File]::Exists((Join-Path $source 'index.html'))) {
         throw "The release directory must contain index.html: $source"
@@ -90,6 +90,7 @@ try {
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($package.archive))
             $package.pending = "$($package.archive).$stamp.tmp"
             $config | Add-Member -NotePropertyName 'roomApiBaseUrl' -NotePropertyValue $package.api -Force
+            $config | Add-Member -NotePropertyName 'debugEnabled' -NotePropertyValue $package.debugEnabled -Force
             $configJson = (ConvertTo-Json -InputObject $config -Depth 100 -Compress) + [Environment]::NewLine
             $zip = [IO.Compression.ZipFile]::Open($package.pending, [IO.Compression.ZipArchiveMode]::Create)
             try {

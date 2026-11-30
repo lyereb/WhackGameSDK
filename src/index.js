@@ -19,7 +19,7 @@ export function createGameSdk(options) {
 
 function buildGameSdk({
   root, gameId, game, transport, title = "游戏大厅", lobby = {}, settlement = {}, appBridge, onAppUser, onGuestRequired,
-  roomApiBaseUrl, roomWsUrl, requireCommunityRoom = false, onMessage, onError,
+  roomApiBaseUrl, roomWsUrl, requireCommunityRoom = false, debugEnabled = true, onMessage, onError,
 }, startupError) {
   requireRoot(root);
   let room;
@@ -91,7 +91,10 @@ function buildGameSdk({
     gameId, game, transport, lobby, settlement, onAppUser, onGuestRequired, onMessage, onError, room, trafficLog, startupError,
     roomWsUrl: resolvedRoomWsUrl,
     appUser: createAppUserReader(root.ownerDocument, appBridge, Boolean(room)),
-    view: createView(root, title, { ...lobby, communityRoom: Boolean(room) || requireCommunityRoom }, Boolean(transport), trafficLog),
+    view: createView(
+      root, title, { ...lobby, communityRoom: Boolean(room) || requireCommunityRoom },
+      Boolean(transport), debugEnabled ? trafficLog : undefined,
+    ),
   });
 }
 
@@ -120,9 +123,12 @@ async function readSdkConfig(root, configUrl) {
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw new TypeError("SDK configuration must be a JSON object");
   }
-  const { title, lobby: lobbyConfig = {} } = config;
+  const { title, debugEnabled, lobby: lobbyConfig = {} } = config;
   if (title !== undefined && typeof title !== "string") {
     throw new TypeError("Configuration title must be a string");
+  }
+  if (debugEnabled !== undefined && typeof debugEnabled !== "boolean") {
+    throw new TypeError("Configuration debugEnabled must be a boolean");
   }
   if (!lobbyConfig || typeof lobbyConfig !== "object" || Array.isArray(lobbyConfig)) {
     throw new TypeError("Configuration lobby must be an object");
@@ -132,7 +138,7 @@ async function readSdkConfig(root, configUrl) {
 
 export async function createGameSdkFromConfig({ root, configUrl = "./sdk.config.json", lobby, ...options }) {
   try {
-    const { config: { gameId, title, roomApiBaseUrl, roomWsUrl }, lobbyConfig, baseUrl } =
+    const { config: { gameId, title, roomApiBaseUrl, roomWsUrl, debugEnabled }, lobbyConfig, baseUrl } =
       await readSdkConfig(root, configUrl);
     const { mode, rules, iconUrl } = lobbyConfig;
     return createGameSdk({
@@ -140,6 +146,7 @@ export async function createGameSdkFromConfig({ root, configUrl = "./sdk.config.
       root,
       gameId,
       title: title ?? options.title,
+      debugEnabled,
       roomApiBaseUrl: options.roomApiBaseUrl ?? roomApiBaseUrl,
       roomWsUrl: options.roomWsUrl ?? roomWsUrl,
       lobby: {
@@ -153,6 +160,6 @@ export async function createGameSdkFromConfig({ root, configUrl = "./sdk.config.
     });
   } catch (error) {
     if (!options.requireCommunityRoom) throw error;
-    return buildGameSdk({ ...options, root, lobby }, { operation: "读取大厅配置", error });
+    return buildGameSdk({ ...options, root, lobby, debugEnabled: false }, { operation: "读取大厅配置", error });
   }
 }
