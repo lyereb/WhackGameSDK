@@ -140,7 +140,11 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog, s
   const noticeHeading = element("h2");
   const closeNotice = element("button", "whack-duel-cta whack-duel-started-close", "知道了");
   closeNotice.type = "button";
-  closeNotice.addEventListener("click", () => notice.close());
+  closeNotice.addEventListener("click", () => {
+    const released = notice.dataset.notice === "released";
+    notice.close();
+    if (released) dispatch({ type: "exit" });
+  });
   notice.addEventListener("click", (event) => {
     if (event.target !== notice) return;
     const { left, right, top, bottom } = notice.getBoundingClientRect();
@@ -156,6 +160,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog, s
     notice.dataset.notice = kind;
     notice.setAttribute("aria-label", label);
     noticeHeading.textContent = label;
+    closeNotice.textContent = kind === "released" ? "确定" : "知道了";
     if (notice.isConnected && !notice.open) notice.showModal();
   }
 
