@@ -2,6 +2,7 @@ const maxId = 9_223_372_036_854_775_807n;
 let nextHttpRequestId = 0;
 
 export class RoomConnectionError extends Error {}
+export class RoomNotFoundError extends Error {}
 
 function decimalId(value) {
   const text = Number.isSafeInteger(value) ? String(value) : value;
@@ -87,6 +88,9 @@ async function postCommunityApi(room, path, authToken, params, signal, log, labe
     headers: Object.fromEntries(response.headers),
     body: result === undefined ? responseText : result,
   });
+  if (path === "/games/room/info" && result?.code === 404 && (response.ok || response.status === 404)) {
+    throw new RoomNotFoundError("服务器未能返回房间信息（错误码 404）。");
+  }
   if (!response.ok) {
     const RequestError = response.status >= 500 ? RoomConnectionError : Error;
     if (labels.useServerMsg && typeof result?.msg === "string" && result.msg.trim()) {

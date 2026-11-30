@@ -109,6 +109,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     setLobbyBusy: lobby.setBusy,
     setLobbyError: lobby.setError,
     showLobbyStarted: lobby.showStarted,
+    showRoomReleased: lobby.showRoomReleased,
     showConnectionFailure: lobby.showConnectionFailure,
     clearConnectionFailure: lobby.clearConnectionFailure,
     showGame() {

@@ -262,6 +262,9 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog, s
     showStarted() {
       showNotice("started", startedLabel);
     },
+    showRoomReleased() {
+      showNotice("released", "房间已经被释放");
+    },
     showConnectionFailure() {
       showNotice("connection", "服务器连接失败");
     },

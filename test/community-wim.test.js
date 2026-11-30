@@ -207,13 +207,15 @@ test("community session connects to WIM after room info, syncs live events, reco
     },
     view: {
       mount(actions) { screen.actions = actions; },
-      setConnection(state) { screen.connection = state; },
+      setConnection(state, canRetry) { screen.connection = state; screen.canRetry = canRetry; },
       setError(message) { screen.error = message; },
       showLobby() { screen.phase = "lobby"; },
       updateLobby(state) { screen.lobby = state; },
       updateRoomBranding() {},
       setLobbyBusy(busy) { screen.lobbyBusy = busy; },
       setLobbyError(message) { screen.lobbyError = message; },
+      showConnectionFailure() { screen.connectionFailures = (screen.connectionFailures ?? 0) + 1; },
+      showRoomReleased() { screen.releasedNotice = true; },
       showGame() { screen.phase = "playing"; return {}; },
       showSettlement(result) {
         screen.phase = result.status === "waiting" ? "waiting" : "result";
@@ -280,16 +282,21 @@ test("community session connects to WIM after room info, syncs live events, reco
   ];
   sockets[0].close();
   assert.equal(screen.connection, "closed");
+  assert.equal(screen.canRetry, false);
+  assert.equal(session.reconnect(), false);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(screen.canRetry, true);
+  assert.equal(screen.connectionFailures, 1);
   assert.equal(session.reconnect(), true);
   assert.equal(session.reconnect(), false);
   assert.equal(sockets.length, 1);
   await new Promise((resolve) => setTimeout(resolve, 40));
   assert.equal(sockets.length, 2);
-  assert.equal(sockets[1].url, "ws://127.0.0.1:13001/ws?token=room-wim-2");
+  assert.equal(sockets[1].url, "ws://127.0.0.1:13001/ws?token=room-wim-3");
   sockets[1].receive({ type: "connection.ready", payload: { user_id: 20001 } });
   sockets[1].receive({ type: "room.joined", payload: { room_id: "G_123456" } });
   await new Promise((resolve) => setTimeout(resolve, 40));
-  assert.equal(roomInfoCalls, 3);
+  assert.equal(roomInfoCalls, 4);
   assert.equal(screen.lobby.players[1].id, "20002");
   assert.equal(screen.lobby.canStart, true);
 
@@ -344,7 +351,10 @@ test("community session connects to WIM after room info, syncs live events, reco
   // Return to lobby then receive room.released: cleans state and blocks reconnect.
   await screen.actions.exitSettlement();
   sockets[1].receive({ type: "room.released", payload: { room_id: "G_123456" } });
-  assert.equal(screen.lobbyError, "房间已释放。");
+  assert.equal(screen.lobbyError, "房间已经被释放");
+  assert.equal(screen.releasedNotice, true);
+  assert.equal(screen.connectionFailures, 1);
+  assert.equal(screen.canRetry, false);
   assert.equal(screen.lobby.canJoin, false);
   assert.equal(screen.lobby.canStart, false);
   assert.equal(session.reconnect(), false);
