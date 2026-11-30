@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.22.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.21.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -84,7 +84,7 @@ SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Beare
 
 在调试面板里点击「调用 JSQueryInitInfo」，SDK 会即时调用当前 WebView 的原生桥。成功时日志记录用户 ID、昵称、是否有头像，以及是否有房间 HTTP 登录凭证。失败时日志指出桥、方法或返回数据的具体问题。
 
-点击「扫描原生桥」可在日志里对照当前页面来源、`window` 上的桥对象以及 `webkit.messageHandlers`、`chrome.webview`。访问器会标为 `accessor`。提供了 `JSQueryBridgeSignatures()` 的宿主还会返回 `hide`、`close`、`exit` 的参数类型，用于比对 SDK 调用的参数个数。宿主实现见[原生窗口方法签名](./docs/native-app-init-info.md#原生窗口方法签名)。
+点击「扫描原生桥」可在日志里对照当前页面来源、`window` 上的桥对象以及 `webkit.messageHandlers`、`chrome.webview`。结果只显示对象路径、类型和可识别的方法名，访问器会标为 `accessor`。
 
 ### 从代码初始化
 
