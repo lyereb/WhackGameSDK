@@ -17,6 +17,10 @@
   background: #f4f8fb;
 }
 
+.whack-sdk:has(> [data-screen="lobby"]) {
+  padding-top: var(--whack-lobby-top-inset, var(--whack-safe-area-top));
+}
+
 .whack-sdk > :is([data-screen="lobby"], [data-screen="settlement"]) { flex: 1 1 0; min-height: 0; }
 
 .whack-duel-layout,
