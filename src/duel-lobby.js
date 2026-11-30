@@ -195,6 +195,7 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog) {
       const player = state.players[slot];
       const label = player ? (player.name || player.id) : undefined;
       id.textContent = label ?? "等待玩家加入";
+      id.dataset.empty = String(!player);
       host.hidden = !player?.isHost;
       ready.hidden = !player?.ready;
       meta.hidden = host.hidden && ready.hidden;

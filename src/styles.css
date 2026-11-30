@@ -33,8 +33,7 @@
 }
 
 .whack-duel-layout {
-  grid-template-rows: auto auto auto;
-  align-content: safe center;
+  grid-template-rows: minmax(max-content, 40fr) auto minmax(max-content, 60fr);
   padding-block-start: clamp(3.25rem, 8dvh, 4rem);
   padding-block-end: max(var(--duel-page-padding), 0.75rem);
 }

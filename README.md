@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.13.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.14.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -150,7 +150,7 @@ sdk.start();
 
 在 `createGameSdk` 中传入 `lobby` 配置。当前模式为 `duel`，省略 `mode` 时也显示双人大厅。通过 SDK 顶层的 `title` 配置游戏标题，例如 `title: "点击挑战"`。标题显示在图标下方。
 
-大厅铺满当前浏览器视口。双人席位在中央，图标、标题、规则和操作区围绕席位居中排列，矮窗口采用紧凑间距并支持滚动。为支持手机刘海和底部手势区，请在宿主 HTML 添加 `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`。建议将 SDK 容器直接放在页面级布局中，避免放入带 `transform` 或 `contain: paint` 的祖先元素。
+大厅铺满当前浏览器视口。双人席位与 VS 位于视口中线略上方，规则框固定为 `5rem`，内容较长时可在框内滚动。矮窗口采用紧凑间距并支持滚动。为支持手机刘海和底部手势区，请在宿主 HTML 添加 `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`。建议将 SDK 容器直接放在页面级布局中，避免放入带 `transform` 或 `contain: paint` 的祖先元素。
 
 ```js
 lobby: {
