@@ -8,7 +8,7 @@
 - `nickname` 是字符串，优先取 `user.nick_name`，其次取 `user.nickname`。
 - `avatarUrl` 是字符串，优先取 `user.head_img`，其次取 `user.avatar`。
 
-SDK 只保留这三项，通过 `onAppUser(profile)` 和 `sdk.getAppUser()` 提供。缺失的昵称或头像返回空字符串。社群 PK 房间 HTTP 接口（查询房间信息、报名/取消报名、开始游戏）使用 `user.auth_token` 进行鉴权，WIM WebSocket 聊天室使用 `user.im_token` 进行鉴权，均在页面销毁时清除。
+SDK 通过 `onAppUser(profile)` 和 `sdk.getAppUser()` 提供这三项用户资料。缺失的昵称或头像返回空字符串。社群 PK 房间 HTTP 接口使用原生桥的 `user.auth_token` 进行鉴权。WIM WebSocket 聊天室使用 `/games/room/info` 响应中的 `data.user.wim.token`。
 
 ## 客户端信息 client
 
@@ -52,7 +52,7 @@ SDK 只保留这三项，通过 `onAppUser(profile)` 和 `sdk.getAppUser()` 提�
 ### 登录凭证
 
 - `auth_token`（字符串）登录凭证。
-- `im_token`（字符串）即时通信凭证。
+- `im_token`（字符串）宿主返回的即时通信凭证字段。
 - `password`（字符串）密码相关字段。已收到的返回为掩码格式。
 - `expire_at`（数字）过期时间字段，作用对象及单位待确认。
 

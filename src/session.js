@@ -33,7 +33,6 @@ export function createSession({
   let roomRequest;
   let scoreRequest;
   let roomAuthToken = null;
-  let roomImToken = null;
   let localPlayerId = null;
   let localProfile = null;
   let appUserTimer;
@@ -78,7 +77,7 @@ export function createSession({
   async function refreshRoomSilently() {
     if (!room || !roomAuthToken || !localPlayerId || roomReleased || phase === "destroyed") return;
     try {
-      const info = await runRoomRequest(
+      const { info } = await runRoomRequest(
         (signal) => fetchCommunityRoom(room, roomAuthToken, localPlayerId, signal, trafficLog),
         "房间信息刷新超时。",
       );
@@ -179,21 +178,20 @@ export function createSession({
     }
   }
 
-  function connectCommunityWim() {
-    if (transport || !room || roomReleased || wimClient || phase === "destroyed") return;
-    if (!roomImToken) {
+  function connectCommunityWim(wimToken) {
+    if (transport || !room || roomReleased || phase === "destroyed") return;
+    if (!wimToken) {
       view.setLobbyBusy(true);
-      view.setConnection("closed", false);
-      roomConnectionFailed(new Error("缺少聊天室登录凭证，请从 App 重新进入。"), "connectWim");
+      view.setConnection("closed", true);
+      roomConnectionFailed(new Error("房间信息缺少 WIM 登录凭证（user.wim.token）。"), "connectWim");
       return;
     }
     try {
       const wsUrl = roomWsUrl ?? resolveCommunityWsUrl(room);
-      wimClient = createCommunityWimClient({
+      wimClient ??= createCommunityWimClient({
         url: wsUrl,
         roomId: room.chatRoomId,
         playerId: localPlayerId,
-        token: roomImToken,
         WebSocketImpl: webSocketImpl,
         log: trafficLog,
         onStatus(status, error) {
@@ -220,7 +218,7 @@ export function createSession({
           report(error, "wim");
         },
       });
-      wimClient.connect();
+      wimClient.connect(wimToken);
     } catch (error) {
       view.setLobbyBusy(true);
       view.setConnection("closed", false);
@@ -228,14 +226,13 @@ export function createSession({
     }
   }
 
-  async function loadRoom(profile, authToken, imToken) {
+  async function loadRoom(profile, authToken) {
     localProfile = profile;
     localPlayerId = profile.id;
     roomAuthToken = authToken || null;
-    roomImToken = imToken || null;
     if (!transport) view.setConnection("connecting");
     try {
-      const info = await runRoomRequest(
+      const { info, wimToken } = await runRoomRequest(
         (signal) => fetchCommunityRoom(room, authToken, profile.id, signal, trafficLog),
         "房间信息请求超时，请重新打开游戏。",
       );
@@ -244,10 +241,11 @@ export function createSession({
       view.setLobbyBusy(false);
       if (info.status === 254 || info.status === 255) {
         roomReleased = true;
-      } else if (info.status !== 250) {
-        connectCommunityWim();
+      } else if (info.status !== 250 || wimClient) {
+        connectCommunityWim(wimToken);
+        return;
       }
-      if (!transport && (roomReleased || info.status === 250)) view.setConnection("open");
+      if (!transport) view.setConnection("open");
     } catch (error) {
       if (phase === "destroyed" || roomReleased || error?.name === "AbortError") return;
       if (!transport) view.setConnection("closed", Boolean(authToken));
@@ -317,7 +315,7 @@ export function createSession({
       return;
     }
     if (phase !== "lobby" || roomReleased) return;
-    const info = await runRoomRequest(
+    const { info } = await runRoomRequest(
       (signal) => fetchCommunityRoom(room, roomAuthToken, localPlayerId, signal, trafficLog),
       "房间信息刷新超时，请稍后重试。",
     );
@@ -446,7 +444,7 @@ export function createSession({
     try {
       let rules = roomInfo?.result_rules;
       if (refreshRules && (!Array.isArray(rules) || !rules.length)) {
-        const info = await fetchCommunityRoom(room, roomAuthToken, localPlayerId, request.signal, trafficLog);
+        const { info } = await fetchCommunityRoom(room, roomAuthToken, localPlayerId, request.signal, trafficLog);
         if (!waiting()) return;
         roomInfo = info;
         rules = info.result_rules;
@@ -731,14 +729,11 @@ export function createSession({
       connect();
       return true;
     }
-    if (wimClient && !roomReleased && wimClient.status === "closed") {
-      return wimClient.connect();
-    }
-    if (phase === "lobby" && room && !roomReleased && !roomInfo && !roomRequest && localProfile && roomAuthToken) {
-      void loadRoom(localProfile, roomAuthToken, roomImToken);
-      return true;
-    }
-    return false;
+    if (!room || roomReleased || roomRequest || !localProfile || !roomAuthToken) return false;
+    const canRetry = wimClient ? wimClient.status === "closed" : phase === "lobby" && roomInfo?.status !== 250;
+    if (!canRetry) return false;
+    void loadRoom(localProfile, roomAuthToken);
+    return true;
   }
 
   function enterLobby() {
@@ -772,9 +767,9 @@ export function createSession({
           }, 10000);
         }
         appUser?.start({
-          onUser(profile, authToken, imToken) {
+          onUser(profile, authToken) {
             clearTimeout(appUserTimer);
-            if (room) void loadRoom(profile, authToken, imToken);
+            if (room) void loadRoom(profile, authToken);
             void notifyAppUser(profile);
           },
           async onGuestRequired() {
@@ -823,7 +818,6 @@ export function createSession({
       activeWim?.disconnect();
       roomInfo = null;
       roomAuthToken = null;
-      roomImToken = null;
       localPlayerId = null;
       localProfile = null;
       clearLobbyAction();

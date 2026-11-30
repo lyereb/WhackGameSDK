@@ -66,7 +66,7 @@ test("room info sends authenticated form data and maps host, guest, seats and pe
     game_id: 31,
     chat_room_id: "G_test+room",
     creator: { user_id: "10001", nick_name: "房主", head_img: "/avatars/blue.png" },
-    user: { user_id: 10002 },
+    user: { user_id: 10002, wim: { user_id: 10002, token: "fixture-wim-token", expires_in: 7200 } },
     players: [
       { index: 2, status: 1, user: { user_id: 10002, head_img: "/avatars/red.png" } },
       { index: 1, status: 1, user: { user_id: "10001", nick_name: "房主", head_img: "/avatars/blue.png" } },
@@ -98,7 +98,9 @@ test("room info sends authenticated form data and maps host, guest, seats and pe
   const room = readCommunityRoom(`${origin}/?group_id=0&game_id=31&id=G_test%2Broom&user_id=999`);
   await assert.rejects(fetchCommunityRoom(room, "", "10002"), /缺少游戏登录凭证/);
   assert.equal(requests.length, 0);
-  const data = await fetchCommunityRoom(room, "fixture-token", "10002");
+  const { info: data, wimToken } = await fetchCommunityRoom(room, "fixture-token", "10002");
+  assert.equal(wimToken, "fixture-wim-token");
+  assert.deepEqual(data.user.wim, { user_id: 10002, expires_in: 7200 });
   assert.deepEqual(requests[0], {
     method: "POST",
     path: "/games/room/info",

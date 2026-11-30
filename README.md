@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.12.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.13.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -61,7 +61,7 @@ sdk.start();
 
 SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Bearer JWT，向 `/games/room/info` 发送表单 POST 请求。表单携带 `group_id`、`game_id` 和 `chat_room_id`。统一打包脚本会将对应环境的 `roomApiBaseUrl` 写入 ZIP 内的 `sdk.config.json`。直接运行 SDK 时，`roomApiBaseUrl` 省略则使用网页同源地址。跨域 API 服务需允许游戏网页来源和 `Authorization` 请求头。社群 PK 模式可独立运行，此时初始化可省略 `transport`。
 
-获取房间信息成功后，SDK 会使用原生返回的 `im_token` 连接 WIM WebSocket 聊天室。统一打包脚本会写入对应环境的 `roomWsUrl`。省略 `roomWsUrl` 时，`api-test.whackgroup.com` 使用 `/im/ws`，其他 API 主机使用 `/ws`。收到 `connection.ready` 后自动发送 `room.join`，收到 `room.joined` 后实时处理 `game_room_apply`、`game_room_unapply`、`game_start`、`whackgroup:game_pk_result` 及 `room.released` 事件。断线重连重新加入聊天室后会自动再次调用 `/games/room/info` 恢复最新房间状态。销毁 SDK 时会自动发送 `room.leave` 并断开连接。
+获取房间信息成功后，SDK 会将 `/games/room/info` 响应的 `data.user.wim.token` 放进 WebSocket URL 的 `token` 查询参数。每次重连会先重新查询房间信息获取凭证。统一打包脚本会写入对应环境的 `roomWsUrl`。省略 `roomWsUrl` 时，`api-test.whackgroup.com` 使用 `/im/ws`，其他 API 主机使用 `/ws`。收到 `connection.ready` 后自动发送 `room.join`，收到 `room.joined` 后实时处理 `game_room_apply`、`game_room_unapply`、`game_start`、`whackgroup:game_pk_result` 及 `room.released` 事件。重新加入聊天室后会再次同步房间状态。销毁 SDK 时会自动发送 `room.leave` 并断开连接。
 
 成功后，SDK 更新大厅的游戏名称、图标、规则和玩家席位，并按服务器的 `players[].status` 显示准备状态，同时根据 `creator.user_id` 区分房主与非房主：
 
@@ -71,7 +71,7 @@ SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Beare
 - 房主点击「开始对战」时，若宿主未自定义 `lobby.onAction`，SDK 自动调用 `POST /games/room/start`；收到 WIM 聊天室的 `game_start` 广播后，全体已报名玩家共同调用 `game.start(...)` 进入 PK 玩法。
 - 未入席的用户收到开局广播时留在大厅并看到「游戏已开始」弹窗。点击弹窗外侧或「知道了」即可关闭，房间处于比赛中时大厅持续显示「游戏已开始」。中途打开房间时也会从服务器房间状态显示该提示。
 
-可以用 `sdk.getRoomInfo()` 读取已加载的房间数据，其中包含 `creator` 与 `result_rules`。请求失败会显示大厅提示，并通过 `onError(error, "fetchRoomInfo")` 或 `onError(error, "lobbyAction")` 上报。页面销毁会取消未完成的请求并清除房间登录凭证。
+可以用 `sdk.getRoomInfo()` 读取已加载的房间数据，其中包含 `creator` 与 `result_rules`。WIM 凭证仅供连接逻辑使用，HTTP 日志会脱敏。请求失败会显示大厅提示，并通过 `onError(error, "fetchRoomInfo")` 或 `onError(error, "lobbyAction")` 上报。页面销毁会取消未完成的请求并清除房间登录凭证。
 
 社群 PK 的玩法结束时调用 `context.finish({ scores: [{ type: "MAX_SCORE", score: 920 }] })`。
 游戏需要按规则计算成绩，SDK 会核对每项 `result_rules[].rule_code` 都有对应的数值，然后使用当前玩家的 JWT
@@ -82,7 +82,7 @@ SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Beare
 
 房间 HTTP 日志包含请求编号、地址、方法、请求头、表单参数、编码后的请求体，以及对应的响应状态、响应头和响应内容。网络错误和取消也会记录。请求编号用于配对并发请求和响应；单条内容超过 100,000 个字符时会标记截断。
 
-在调试面板里点击「调用 JSQueryInitInfo」，SDK 会即时调用当前 WebView 的原生桥。成功时日志记录用户 ID、昵称、头像和凭证是否存在。失败时日志指出桥、方法或返回数据的具体问题。
+在调试面板里点击「调用 JSQueryInitInfo」，SDK 会即时调用当前 WebView 的原生桥。成功时日志记录用户 ID、昵称、是否有头像，以及是否有房间 HTTP 登录凭证。失败时日志指出桥、方法或返回数据的具体问题。
 
 点击「扫描原生桥」可在日志里对照当前页面来源、`window` 上的桥对象以及 `webkit.messageHandlers`、`chrome.webview`。结果只显示对象路径、类型和可识别的方法名，访问器会标为 `accessor`。
 

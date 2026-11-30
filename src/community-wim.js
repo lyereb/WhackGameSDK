@@ -10,7 +10,7 @@ function sameDecimalId(value, expected) {
 }
 
 export function createCommunityWimClient({
-  url, roomId, playerId, token, WebSocketImpl = globalThis.WebSocket, log,
+  url, roomId, playerId, WebSocketImpl = globalThis.WebSocket, log,
   onStatus, onJoined, onEvent, onReleased, onError,
 }) {
   if (typeof WebSocketImpl !== "function") {
@@ -38,13 +38,13 @@ export function createCommunityWimClient({
     });
   }
 
-  function redactToken(text) {
+  function redactToken(text, token) {
     if (typeof text !== "string" || !token) return text;
     return text.replaceAll(token, "[已隐藏]").replaceAll(encodeURIComponent(token), "[已隐藏]");
   }
 
-  function socketFailure(message, error) {
-    const detail = redactToken(error?.message);
+  function socketFailure(message, error, token) {
+    const detail = redactToken(error?.message, token);
     return new Error(detail ? `${message} ${detail}` : message);
   }
 
@@ -63,7 +63,7 @@ export function createCommunityWimClient({
     return true;
   }
 
-  function handleMessage(current, raw) {
+  function handleMessage(current, raw, token) {
     if (socket !== current) return;
     let envelope;
     try {
@@ -87,7 +87,7 @@ export function createCommunityWimClient({
       try {
         sendRaw(current, { type: "room.join", payload: { room_id: roomId } });
       } catch (error) {
-        closeSocket(socketFailure("WIM 发送入房请求失败。", error));
+        closeSocket(socketFailure("WIM 发送入房请求失败。", error, token));
       }
       return;
     }
@@ -133,7 +133,7 @@ export function createCommunityWimClient({
     }
   }
 
-  function connect() {
+  function connect(token) {
     if (released || socket) return false;
     const connectUrl = new URL(baseUrl.href);
     connectUrl.searchParams.set("token", token);
@@ -146,7 +146,7 @@ export function createCommunityWimClient({
     try {
       current = new WebSocketImpl(connectUrl.href);
     } catch (error) {
-      setStatus("closed", socketFailure("WIM WebSocket 初始化失败。", error));
+      setStatus("closed", socketFailure("WIM WebSocket 初始化失败。", error, token));
       return false;
     }
     socket = current;
@@ -158,14 +158,14 @@ export function createCommunityWimClient({
       currentAttempt.stage = "waiting_ready";
       writeLog("WIM WebSocket 握手成功");
     });
-    current.addEventListener("message", ({ data }) => handleMessage(current, data));
+    current.addEventListener("message", ({ data }) => handleMessage(current, data, token));
     current.addEventListener("error", () => {
       if (socket !== current) return;
       writeLog("WIM WebSocket 错误", { ready_state: current.readyState });
       closeSocket(new Error("WIM WebSocket 连接错误。"));
     });
     current.addEventListener("close", ({ code, reason, wasClean }) => {
-      writeLog("WIM WebSocket 关闭", { code, reason: redactToken(reason), was_clean: wasClean }, currentAttempt);
+      writeLog("WIM WebSocket 关闭", { code, reason: redactToken(reason, token), was_clean: wasClean }, currentAttempt);
       if (socket !== current) return;
       socket = undefined;
       joined = false;

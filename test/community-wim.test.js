@@ -80,7 +80,6 @@ test("WIM client joins room after connection.ready, parses nested events, and se
     url: "wss://wim.example.com/ws",
     roomId: "G_123456",
     playerId: "20001",
-    token: "wim-secret-jwt",
     WebSocketImpl: FakeWebSocket,
     log,
     onStatus: (status) => statuses.push(status),
@@ -90,7 +89,7 @@ test("WIM client joins room after connection.ready, parses nested events, and se
     onError: assert.fail,
   });
 
-  client.connect();
+  client.connect("wim-secret-jwt");
   assert.equal(sockets.length, 1);
   assert.equal(sockets[0].url, "wss://wim.example.com/ws?token=wim-secret-jwt");
   assert.deepEqual(statuses, ["connecting"]);
@@ -144,7 +143,7 @@ test("WIM client joins room after connection.ready, parses nested events, and se
   assert.match(diagnostics, /WIM 发送 #1[\s\S]+"stage": "joining_room"[\s\S]+"type": "room.join"/);
   assert.match(diagnostics, /WIM 接收 #1[\s\S]+"type": "room.joined"[\s\S]+"status": "open"/);
 
-  assert.equal(client.connect(), true);
+  assert.equal(client.connect("wim-secret-jwt"), true);
   sockets[1].dispatchEvent(Object.assign(new Event("close"), {
     code: 4001, reason: "expired wim-secret-jwt", wasClean: true,
   }));
@@ -172,7 +171,7 @@ test("community session connects to WIM after room info, syncs live events, reco
           status: 1,
           locked: false,
           creator: { user_id: 20001, nick_name: "房主" },
-          user: { user_id: 20001 },
+          user: { user_id: 20001, wim: { token: `room-wim-${roomInfoCalls}`, expires_in: 7200 } },
           players,
           game_info: { game_name: "猜猜乐" },
           game_rule: "规则",
@@ -226,13 +225,14 @@ test("community session connects to WIM after room info, syncs live events, reco
   });
 
   session.start();
-  appCallbacks.onUser({ id: "20001", nickname: "房主", avatarUrl: "" }, "auth-jwt", "wim-jwt");
+  appCallbacks.onUser({ id: "20001", nickname: "房主", avatarUrl: "" }, "auth-jwt");
   await new Promise((resolve) => setTimeout(resolve, 40));
 
   // Room info loaded first, then WIM WebSocket connected automatically.
   assert.equal(roomInfoCalls, 1);
   assert.equal(sockets.length, 1);
-  assert.equal(sockets[0].url, "ws://127.0.0.1:13001/ws?token=wim-jwt");
+  assert.equal(sockets[0].url, "ws://127.0.0.1:13001/ws?token=room-wim-1");
+  assert.deepEqual(session.getRoomInfo().user.wim, { expires_in: 7200 });
   assert.equal(screen.connection, "connecting");
   assert.equal(screen.lobby.canStart, false);
 
@@ -273,7 +273,7 @@ test("community session connects to WIM after room info, syncs live events, reco
   assert.equal(screen.lobby.players[1], null);
   assert.equal(screen.lobby.canStart, false);
 
-  // Disconnect & reconnect triggers /games/room/info refresh after room.joined.
+  // Reconnect gets a fresh token before dialing and refreshes the room after joining again.
   players = [
     { index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } },
     { index: 2, status: 1, user: { user_id: 20002, nick_name: "对手" } },
@@ -281,11 +281,15 @@ test("community session connects to WIM after room info, syncs live events, reco
   sockets[0].close();
   assert.equal(screen.connection, "closed");
   assert.equal(session.reconnect(), true);
+  assert.equal(session.reconnect(), false);
+  assert.equal(sockets.length, 1);
+  await new Promise((resolve) => setTimeout(resolve, 40));
   assert.equal(sockets.length, 2);
+  assert.equal(sockets[1].url, "ws://127.0.0.1:13001/ws?token=room-wim-2");
   sockets[1].receive({ type: "connection.ready", payload: { user_id: 20001 } });
   sockets[1].receive({ type: "room.joined", payload: { room_id: "G_123456" } });
   await new Promise((resolve) => setTimeout(resolve, 40));
-  assert.equal(roomInfoCalls, 2);
+  assert.equal(roomInfoCalls, 3);
   assert.equal(screen.lobby.players[1].id, "20002");
   assert.equal(screen.lobby.canStart, true);
 
@@ -390,7 +394,7 @@ test("community PK syncs seats and start, submits each player's score, and displ
           status: roomStatus,
           locked: false,
           creator: { user_id: 20001, nick_name: "房主" },
-          user: { user_id: userId },
+          user: { user_id: userId, wim: { token: `wim-${userId}` } },
           players,
           game_info: { game_name: "猜猜乐" },
           game_rule: "规则",
@@ -479,7 +483,7 @@ test("community PK syncs seats and start, submits each player's score, and displ
       },
     });
     session.start();
-    appCallbacks.onUser({ id: String(userId), nickname, avatarUrl: "" }, `token-${userId}`, `wim-${userId}`);
+    appCallbacks.onUser({ id: String(userId), nickname, avatarUrl: "" }, `token-${userId}`);
     return { session, screen, started };
   }
 

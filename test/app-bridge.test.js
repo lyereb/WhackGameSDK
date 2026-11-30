@@ -116,7 +116,7 @@ test("existing App bridge is called once without arguments and only exposes the 
   assert.equal(reader.get(), null);
 });
 
-test("community room mode reads both auth_token and im_token from JSQueryInitInfo", () => {
+test("community room mode reads the HTTP credential from JSQueryInitInfo", () => {
   const host = new EventTarget();
   const captured = [];
   host.WKWebViewJavascriptBridge = {
@@ -133,18 +133,14 @@ test("community room mode reads both auth_token and im_token from JSQueryInitInf
   };
   const reader = createAppUserReader({ defaultView: host, readyState: "complete" }, undefined, true);
   reader.start({
-    onUser: (profile, authToken, imToken) => captured.push({ profile, authToken, imToken }),
+    onUser: (...args) => captured.push(args),
     onError: assert.fail,
   });
-  assert.deepEqual(captured, [{
-    profile: { id: "20001", nickname: "房主", avatarUrl: "" },
-    authToken: "http-jwt",
-    imToken: "wim-jwt",
-  }]);
+  assert.deepEqual(captured, [[{ id: "20001", nickname: "房主", avatarUrl: "" }, "http-jwt"]]);
   reader.destroy();
 });
 
-test("Android login reads both credentials through window.Android when the legacy method is absent", () => {
+test("Android login reads the HTTP credential through window.Android when the legacy method is absent", () => {
   const host = Object.assign(new EventTarget(), { WKWebViewJavascriptBridge: {} });
   const bridge = host.Android = {
     JSQueryInitInfo(...args) {
@@ -156,10 +152,10 @@ test("Android login reads both credentials through window.Android when the legac
   const received = [];
   const reader = createAppUserReader({ defaultView: host, readyState: "complete" }, undefined, true);
   reader.start({ onUser: (...args) => received.push(args), onGuestRequired: assert.fail, onError: assert.fail });
-  assert.deepEqual(received, [[{ id: "20001", nickname: "", avatarUrl: "" }, "http-fixture", "wim-fixture"]]);
+  assert.deepEqual(received, [[{ id: "20001", nickname: "", avatarUrl: "" }, "http-fixture"]]);
   assert.deepEqual(reader.inspect(), {
     ok: true, bridge: "window.Android", id: "20001", nickname: "",
-    hasAvatar: false, hasHttpCredential: true, hasWimCredential: true,
+    hasAvatar: false, hasHttpCredential: true,
   });
   reader.destroy();
 });
@@ -248,7 +244,7 @@ test("debug queries the current native bridge and only returns profile and crede
   };
   assert.deepEqual(reader.inspect(), {
     ok: true, bridge: "window.WKWebViewJavascriptBridge", id: "20001", nickname: "测试玩家", hasAvatar: true,
-    hasHttpCredential: true, hasWimCredential: false,
+    hasHttpCredential: true,
   });
   assert.equal(reader.get(), null);
   bridge.JSQueryInitInfo = () => { throw new Error("private-native-error"); };

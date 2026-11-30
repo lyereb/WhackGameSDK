@@ -180,21 +180,17 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
     const current = callbacks;
     let nextProfile;
     let roomToken;
-    let imToken;
     try {
       const user = readAppInitUser(target.bridge);
       nextProfile = appProfile(user);
-      if (readRoomToken) {
-        roomToken = text(user.auth_token);
-        imToken = text(user.im_token);
-      }
+      if (readRoomToken) roomToken = text(user.auth_token);
     } catch {
       if (callbacks === current) current.onError(new Error("Could not read the App user profile"));
       return;
     }
     if (callbacks !== current) return;
     profile = nextProfile;
-    current.onUser(profile, roomToken, imToken);
+    current.onUser(profile, roomToken);
   }
 
   function checkHost() {
@@ -234,7 +230,6 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
           ok: true, bridge: target.path, id, nickname,
           hasAvatar: Boolean(avatarUrl),
           hasHttpCredential: Boolean(text(user.auth_token)),
-          hasWimCredential: Boolean(text(user.im_token)),
         };
       } catch (error) {
         if (error instanceof AppInitError) {

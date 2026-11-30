@@ -126,7 +126,13 @@ export async function fetchCommunityRoom(room, authToken, playerId, signal, log)
       !Array.isArray(info.players) || !Number.isInteger(info.status) || typeof info.locked !== "boolean") {
     throw new Error("房间信息与当前链接或玩家不匹配。");
   }
-  return info;
+  const wim = info.user.wim;
+  if (!wim || typeof wim !== "object" || Array.isArray(wim)) return { info, wimToken: null };
+  const { token, ...wimInfo } = wim;
+  return {
+    info: { ...info, user: { ...info.user, wim: wimInfo } },
+    wimToken: typeof token === "string" ? token.trim() || null : null,
+  };
 }
 
 export async function applyCommunityRoom(room, authToken, { index, status, isNpc = false }, signal, log) {
