@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.9.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.10.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -59,7 +59,7 @@ sdk.start();
 
 只提供社群 PK 的游戏可以在初始化时传入 `requireCommunityRoom: true`。缺少房间参数、参数无效或大厅配置加载失败时，SDK 仍显示大厅，并弹出「服务器连接失败」。查房或 WIM 连接失败也使用这个弹窗。关闭后可通过大厅右上角的「调试」定位失败环节，登录凭证会隐藏。
 
-SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Bearer JWT，向 `/games/room/info` 发送表单 POST 请求。表单携带 `group_id`、`game_id` 和 `chat_room_id`。API 默认使用网页同源地址。跨域 API 可在 `sdk.config.json` 中设置 `"roomApiBaseUrl": "https://api.example.com"`，指向部署环境的实际 API 主机，服务端需允许游戏网页来源和 `Authorization` 请求头。社群 PK 模式可独立运行，此时初始化可省略 `transport`。
+SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Bearer JWT，向 `/games/room/info` 发送表单 POST 请求。表单携带 `group_id`、`game_id` 和 `chat_room_id`。统一打包脚本会将对应环境的 `roomApiBaseUrl` 写入 ZIP 内的 `sdk.config.json`。直接运行 SDK 时，`roomApiBaseUrl` 省略则使用网页同源地址。跨域 API 服务需允许游戏网页来源和 `Authorization` 请求头。社群 PK 模式可独立运行，此时初始化可省略 `transport`。
 
 获取房间信息成功后，SDK 会使用原生返回的 `im_token` 连接 WIM WebSocket 聊天室（默认推导自 API 主机的 `/ws`，也可在 `sdk.config.json` 或初始化参数中设置 `"roomWsUrl": "wss://wim.example.com/ws"` 或测试环境的 `"ws://<wim-host>:13001/ws"`）。握手收到 `connection.ready` 后自动发送 `room.join`，收到 `room.joined` 后实时处理 `game_room_apply`、`game_room_unapply`、`game_start`、`whackgroup:game_pk_result` 及 `room.released` 事件。断线重连重新加入聊天室后会自动再次调用 `/games/room/info` 恢复最新房间状态；销毁 SDK 时自动发送 `room.leave` 并断开连接。
 
@@ -137,10 +137,10 @@ sdk.start();
 ## 统一打包与游戏版本
 
 1. 将 SDK 根目录的 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。文件使用 Windows 自带的 PowerShell 和 .NET 压缩功能，单独复制这一个文件即可运行。
-2. 在游戏自己的 `sdk.config.json` 中维护版本，省略 `version` 时使用 `"1.00"`。构建游戏，确认发布目录中已经有 `index.html`。默认读取项目根目录的 `sdk.config.json`，发布目录默认为 `dist`，ZIP 输出到 `release/Game.zip`。
-3. 双击复制过来的 `打包游戏.cmd`。脚本会生成 `dist/version.json`，初始内容为 `{"version":"1.00"}`。ZIP 中的 `version.json` 和 `index.html` 同级，上传后将 ZIP 解压到服务器的静态站点目录即可。
+2. 在游戏自己的 `sdk.config.json` 中维护版本，省略 `version` 时使用 `"1.00"`。构建游戏，确认发布目录中已经有 `index.html`。脚本默认读取项目根目录的 `sdk.config.json`，并使用 `dist` 作为发布目录。
+3. 双击复制过来的 `打包游戏.cmd`，一次生成两个 ZIP。`release/Game-test.zip` 使用 `https://api-test.whackgroup.com`，`release/Game.zip` 使用 `https://api.whackgroup.com`。两包的 `sdk.config.json`、`version.json` 与 `index.html` 同级。上传对应环境的 ZIP 并解压到静态站点目录。
 
-游戏使用其他目录时，修改复制件顶部的 `WHACK_PACK_CONFIG`、`WHACK_PACK_SOURCE` 或 `WHACK_PACK_ARCHIVE`。这些路径以复制件所在目录为基准，ZIP 放在发布目录外。配置在 `public/sdk.config.json` 的游戏，将 `WHACK_PACK_CONFIG` 改成该路径即可。
+游戏使用其他目录时，修改复制件顶部的 `WHACK_PACK_CONFIG`、`WHACK_PACK_SOURCE`、`WHACK_PACK_TEST_ARCHIVE` 或 `WHACK_PACK_ARCHIVE`。这些路径以复制件所在目录为基准，两个 ZIP 放在发布目录外。配置在 `public/sdk.config.json` 的游戏，将 `WHACK_PACK_CONFIG` 改成该路径即可。环境 API 地址随 ZIP 内的配置文件发布，源配置和构建目录的配置可继续用于本地开发。若游戏调用 SDK 时显式传入 `roomApiBaseUrl`，该参数会覆盖包内配置。
 
 需要双击时一并构建的游戏，可以取消脚本顶部 `call npm.cmd run build || goto done` 那一行的注释，或换成游戏实际的构建命令。自动化中可执行 `打包游戏.cmd --no-pause`。配置有误、发布目录缺少入口或压缩失败时，脚本会报错并保留已有 ZIP。
 

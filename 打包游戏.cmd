@@ -2,6 +2,7 @@
 setlocal DisableDelayedExpansion
 set "WHACK_PACK_CONFIG=sdk.config.json"
 set "WHACK_PACK_SOURCE=dist"
+set "WHACK_PACK_TEST_ARCHIVE=release\Game-test.zip"
 set "WHACK_PACK_ARCHIVE=release\Game.zip"
 
 set "WHACK_PACK_SELF=%~f0"
@@ -34,17 +35,27 @@ function Publish-File([string] $pending, [string] $destination) {
 try {
     $configPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:WHACK_PACK_CONFIG)
     $source = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:WHACK_PACK_SOURCE)
-    $archive = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:WHACK_PACK_ARCHIVE)
+    $packages = @(
+        @{ archive = $env:WHACK_PACK_TEST_ARCHIVE; api = 'https://api-test.whackgroup.com' }
+        @{ archive = $env:WHACK_PACK_ARCHIVE; api = 'https://api.whackgroup.com' }
+    )
     if (-not [IO.File]::Exists((Join-Path $source 'index.html'))) {
         throw "The release directory must contain index.html: $source"
     }
     $prefix = $source.TrimEnd([char]'\') + '\'
-    if ([IO.Path]::GetExtension($archive) -ne '.zip' -or
-        $archive.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'The output must be a .zip file outside the release directory.'
+    foreach ($package in $packages) {
+        $archive = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($package.archive)
+        if ([IO.Path]::GetExtension($archive) -ne '.zip' -or
+            $archive.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "The output must be a .zip file outside the release directory: $archive"
+        }
+        if ([IO.Directory]::Exists($archive)) {
+            throw "A directory is blocking the output ZIP: $archive"
+        }
+        $package.archive = $archive
     }
-    if ([IO.Directory]::Exists($archive)) {
-        throw "A directory is blocking the output ZIP: $archive"
+    if ($packages[0].archive -eq $packages[1].archive) {
+        throw 'The test and production ZIP paths must be distinct.'
     }
 
     $rawConfig = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8
@@ -62,37 +73,54 @@ try {
     $versionJson = (ConvertTo-Json -InputObject @{ version = $version.Trim() } -Compress) + [Environment]::NewLine
 
     Add-Type -AssemblyName 'System.IO.Compression', 'System.IO.Compression.FileSystem'
-    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($archive))
     $versionFile = Join-Path $source 'version.json'
     $stamp = [Guid]::NewGuid().ToString('N')
-    $pendingZip = "$archive.$stamp.tmp"
     $pendingVersion = "$versionFile.$stamp.tmp"
     $utf8 = [Text.UTF8Encoding]::new($false)
+    $generatedEntries = @('version.json', 'sdk.config.json')
+    $files = Get-ChildItem -LiteralPath $source -Recurse -File -Force | ForEach-Object {
+        $entry = $_.FullName.Substring($prefix.Length).Replace('\', '/')
+        if ($entry -notin $generatedEntries) {
+            @{ file = $_.FullName; entry = $entry }
+        }
+    }
 
     try {
-        $zip = [IO.Compression.ZipFile]::Open($pendingZip, [IO.Compression.ZipArchiveMode]::Create)
-        try {
-            Get-ChildItem -LiteralPath $source -Recurse -File -Force | ForEach-Object {
-                $entry = $_.FullName.Substring($prefix.Length).Replace('\', '/')
-                if ($entry -ne 'version.json') {
+        foreach ($package in $packages) {
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($package.archive))
+            $package.pending = "$($package.archive).$stamp.tmp"
+            $config | Add-Member -NotePropertyName 'roomApiBaseUrl' -NotePropertyValue $package.api -Force
+            $configJson = (ConvertTo-Json -InputObject $config -Depth 100 -Compress) + [Environment]::NewLine
+            $zip = [IO.Compression.ZipFile]::Open($package.pending, [IO.Compression.ZipArchiveMode]::Create)
+            try {
+                foreach ($file in $files) {
                     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-                        $zip, $_.FullName, $entry, [IO.Compression.CompressionLevel]::Optimal)
+                        $zip, $file.file, $file.entry, [IO.Compression.CompressionLevel]::Optimal)
                 }
+                $contents = @{ 'version.json' = $versionJson; 'sdk.config.json' = $configJson }
+                foreach ($entry in $generatedEntries) {
+                    $writer = [IO.StreamWriter]::new($zip.CreateEntry($entry).Open(), $utf8)
+                    try { $writer.Write($contents[$entry]) } finally { $writer.Dispose() }
+                }
+            } finally {
+                $zip.Dispose()
             }
-            $writer = [IO.StreamWriter]::new($zip.CreateEntry('version.json').Open(), $utf8)
-            try { $writer.Write($versionJson) } finally { $writer.Dispose() }
-        } finally {
-            $zip.Dispose()
         }
         [IO.File]::WriteAllText($pendingVersion, $versionJson, $utf8)
         Publish-File $pendingVersion $versionFile
-        Publish-File $pendingZip $archive
+        foreach ($package in $packages) {
+            Publish-File $package.pending $package.archive
+        }
     } finally {
-        [IO.File]::Delete($pendingZip)
+        foreach ($package in $packages) {
+            if ($package.pending) { [IO.File]::Delete($package.pending) }
+        }
         [IO.File]::Delete($pendingVersion)
     }
     Write-Output "Version $($version.Trim())"
-    Write-Output "Package ready at $archive"
+    foreach ($package in $packages) {
+        Write-Output "Package ready at $($package.archive) ($($package.api))"
+    }
 } catch {
     [Console]::Error.WriteLine("Packaging failed: $($_.Exception.Message)")
     exit 1
