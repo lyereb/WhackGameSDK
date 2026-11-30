@@ -212,7 +212,45 @@ test("bridge scan lists non-enumerable and nested objects without invoking metho
     { path: "window.Android", type: "object", methods: ["requestLogin"] },
     { path: "window.LazyBridge", type: "accessor" },
   ]);
+  assert.equal(report.windowSignatures.status, "unavailable");
   assert.doesNotMatch(JSON.stringify(report), /unrelated|private-/);
+});
+
+test("bridge scan compares declared window signatures on the same native object used for login", () => {
+  const host = new EventTarget();
+  const neverCall = () => assert.fail("Bridge scan called a window action");
+  let signatureCalls = 0;
+  const android = host.Android = {
+    JSQueryInitInfo: () => JSON.stringify({ user: { user_id: "20001" } }),
+    hide: neverCall, close: neverCall, exit: neverCall,
+    JSQueryBridgeSignatures() {
+      assert.equal(this, android);
+      signatureCalls++;
+      return JSON.stringify({ hide: [["java.lang.String", "int"]], close: [[]], exit: [[]], private: "fixture-secret" });
+    },
+  };
+  const reader = createAppUserReader({ defaultView: host, readyState: "complete" });
+  reader.start({ onUser() {} });
+  host.WKWebViewJavascriptBridge = { JSQueryInitInfo: neverCall, JSQueryBridgeSignatures: neverCall };
+  const report = reader.scanBridges().windowSignatures;
+  assert.equal(report.bridge, "window.Android");
+  assert.equal(report.status, "available");
+  assert.equal(signatureCalls, 1);
+  const [hide, close, exit] = report.methods;
+  assert.deepEqual(hide.hostParameterTypes, [["java.lang.String", "int"]]);
+  assert.equal(hide.matchesSdkArgumentCount, true);
+  assert.equal(close.exposed, true);
+  assert.equal(close.sdkArgumentCount, 1);
+  assert.deepEqual(close.hostParameterTypes, [[]]);
+  assert.equal(close.matchesSdkArgumentCount, false);
+  assert.deepEqual(exit.hostParameterTypes, [[]]);
+  assert.doesNotMatch(JSON.stringify(report), /fixture-secret/);
+
+  android.JSQueryBridgeSignatures = () => "invalid signature response with fixture-secret";
+  const invalid = reader.scanBridges().windowSignatures;
+  assert.equal(invalid.status, "invalid_response");
+  assert.doesNotMatch(JSON.stringify(invalid), /fixture-secret/);
+  reader.destroy();
 });
 
 test("browser guest entry waits until load and is called only once", () => {

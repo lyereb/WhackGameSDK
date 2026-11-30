@@ -169,14 +169,14 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
   let queried = false;
   let guestNotified = false;
   let profile = null;
-  let loginBridge;
+  let loginTarget;
 
   function read() {
     if (!callbacks || queried) return;
     const target = findAppInitBridge(host);
     if (!target) return;
 
-    loginBridge = target.bridge;
+    loginTarget = target;
     queried = true;
     host.removeEventListener("load", checkHost);
     const current = callbacks;
@@ -217,7 +217,7 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
       return profile;
     },
     getNativeBridge() {
-      return loginBridge ?? findAppInitBridge(host)?.bridge;
+      return (loginTarget ?? findAppInitBridge(host))?.bridge;
     },
     inspect() {
       let target;
@@ -244,13 +244,13 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
       }
     },
     scanBridges() {
-      return scanAppBridges(host, document.URL);
+      return scanAppBridges(host, document.URL, loginTarget);
     },
     destroy() {
       host?.removeEventListener("load", checkHost);
       callbacks = undefined;
       profile = null;
-      loginBridge = undefined;
+      loginTarget = undefined;
     },
   };
 }

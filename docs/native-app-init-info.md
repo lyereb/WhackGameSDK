@@ -10,6 +10,29 @@
 
 SDK 通过 `onAppUser(profile)` 和 `sdk.getAppUser()` 提供这三项用户资料。缺失的昵称或头像返回空字符串。社群 PK 房间 HTTP 接口使用原生桥的 `user.auth_token` 进行鉴权。WIM WebSocket 聊天室使用 `/games/room/info` 响应中的 `data.user.wim.token`。
 
+## 原生窗口方法签名
+
+在注入为 `window.Android`、同时提供 `JSQueryInitInfo()` 的 Kotlin 对象中加入下面的方法。SDK 在点击「扫描原生桥」时无参数调用它。每个方法名对应一组重载，每个重载是按声明顺序排列的 Java 参数类型。`[]` 表示没有可调用的重载，`[[]]` 表示存在一个无参重载。
+
+```kotlin
+@android.webkit.JavascriptInterface
+fun JSQueryBridgeSignatures(): String {
+    val signatures = org.json.JSONObject()
+    for (name in listOf("hide", "close", "exit")) {
+        val overloads = org.json.JSONArray()
+        javaClass.methods
+            .filter { it.name == name && it.isAnnotationPresent(android.webkit.JavascriptInterface::class.java) }
+            .forEach { method ->
+                overloads.put(org.json.JSONArray(method.parameterTypes.map { it.canonicalName ?: it.name }))
+            }
+        signatures.put(name, overloads)
+    }
+    return signatures.toString()
+}
+```
+
+例如 `close` 返回 `[[]]` 时，宿主暴露的是 `close()`。SDK 期望 `close` 接收一个 `gameId`，此时日志中的 `matchesSdkArgumentCount` 为 `false`。旧宿主会显示签名查询接口未提供。
+
 ## 客户端信息 client
 
 - `from`（字符串）客户端来源或渠道。

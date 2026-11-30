@@ -2,6 +2,9 @@ const bridgeName = /bridge|javascriptinterface|nativeinterface|^(?:android|react
 const maxBridges = 16;
 const maxMethods = 8;
 const appBridgeNames = ["WKWebViewJavascriptBridge", "whackGameBridge"];
+const signatureQuery = "JSQueryBridgeSignatures";
+const windowMethods = ["hide", "close", "exit"];
+const sdkArgumentCounts = { hide: 2, close: 1 };
 
 function ownNames(object) {
   try {
@@ -36,13 +39,58 @@ function bridgeMethods(value) {
     for (const name of ownNames(prototype)) names.add(name);
   }
   // Some native interfaces expose their methods without listing them as own properties.
-  for (const name of ["JSQueryInitInfo", "postMessage", "callHandler"]) names.add(name);
+  for (const name of ["JSQueryInitInfo", signatureQuery, "postMessage", "callHandler", ...windowMethods]) names.add(name);
   return [...names]
     .filter(name => name !== "constructor" && name.length <= 72 && typeof descriptorOf(value, name)?.value === "function")
     .slice(0, maxMethods);
 }
 
-export function scanAppBridges(host, pageUrl) {
+function inspectWindowMethods(host, loginTarget) {
+  const target = loginTarget ?? ["WKWebViewJavascriptBridge", "Android"].map(name => ({
+    bridge: descriptorOf(host, name)?.value,
+    path: `window.${name}`,
+  })).find(({ bridge }) => typeof descriptorOf(bridge, "JSQueryInitInfo")?.value === "function");
+  if (!target) return undefined;
+
+  const methods = windowMethods.map(name => ({
+    name,
+    exposed: typeof descriptorOf(target.bridge, name)?.value === "function",
+    sdkArgumentCount: sdkArgumentCounts[name],
+  }));
+  const result = { bridge: target.path, methods };
+  const query = descriptorOf(target.bridge, signatureQuery)?.value;
+  if (typeof query !== "function") {
+    return { ...result, status: "unavailable", message: "宿主未提供 JSQueryBridgeSignatures，无法读取原生参数签名。" };
+  }
+
+  let response;
+  try {
+    response = query.call(target.bridge);
+  } catch {
+    return { ...result, status: "call_failed", message: "调用宿主签名查询接口失败。" };
+  }
+  let signatures;
+  try {
+    if (typeof response === "string" && response.length <= 4096) signatures = JSON.parse(response);
+  } catch {
+    // Report invalid responses without writing their raw contents to the log.
+  }
+  const isParameterList = list => Array.isArray(list) && list.every(type =>
+    typeof type === "string" && /^[\w.$]+(?:\[\])*$/u.test(type));
+  if (!signatures || typeof signatures !== "object" || Array.isArray(signatures) ||
+      !methods.every(({ name }) => Array.isArray(signatures[name]) && signatures[name].every(isParameterList))) {
+    return { ...result, status: "invalid_response", message: "宿主返回的签名格式无效。" };
+  }
+  for (const method of methods) {
+    method.hostParameterTypes = signatures[method.name];
+    if (method.sdkArgumentCount !== undefined) {
+      method.matchesSdkArgumentCount = method.hostParameterTypes.some(parameters => parameters.length === method.sdkArgumentCount);
+    }
+  }
+  return { ...result, status: "available" };
+}
+
+export function scanAppBridges(host, pageUrl, loginTarget) {
   const entries = [];
   let truncated = false;
 
@@ -86,5 +134,8 @@ export function scanAppBridges(host, pageUrl) {
     }
   }
 
-  return { origin: pageUrl ? new URL(pageUrl).origin : undefined, bridges: entries, truncated };
+  const report = { origin: pageUrl ? new URL(pageUrl).origin : undefined, bridges: entries, truncated };
+  const signatures = inspectWindowMethods(host, loginTarget);
+  if (signatures) report.windowSignatures = signatures;
+  return report;
 }
