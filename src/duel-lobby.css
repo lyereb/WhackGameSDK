@@ -299,12 +299,9 @@
 
 .whack-duel-rules {
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  display: grid;
   gap: 0.35rem;
-  block-size: 5rem;
-  padding: 0.55rem clamp(0.75rem, 4.3cqi, 1.6rem);
+  padding: 0.5rem clamp(0.75rem, 4.3cqi, 1.6rem);
   border: 1px solid #d8e1eb;
   border-radius: clamp(0.75rem, 4.3cqi, 1.5rem);
   background: linear-gradient(145deg, #eff4f9, #eaf0f6);
@@ -312,7 +309,6 @@
 }
 
 .whack-duel-rules-heading {
-  flex: none;
   margin: 0;
   color: #426e9b;
   text-align: center;
@@ -321,7 +317,8 @@
 }
 
 .whack-duel-rules-text {
-  min-height: 0;
+  --duel-rules-leading: 1.5;
+  block-size: calc(4em * var(--duel-rules-leading));
   margin: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
@@ -330,7 +327,7 @@
   overflow-wrap: anywhere;
   font-size: clamp(0.8125rem, 3.55cqi, 1.2rem);
   font-weight: 550;
-  line-height: 1.65;
+  line-height: var(--duel-rules-leading);
 }
 
 .whack-duel-controls {
@@ -421,9 +418,10 @@
   .whack-duel-logo { width: 3.5rem; }
   .whack-duel-heading { font-size: 1rem; }
   .whack-duel-avatar { font-size: 1.65rem; }
+  .whack-duel-details { padding-block-end: 0.375rem; }
   .whack-duel-player-info { min-height: 2.3rem; }
   .whack-duel-player-id { font-size: 1.5rem; }
   .whack-duel-rules { gap: 0.2rem; padding-block: 0.4rem; }
-  .whack-duel-rules-text { font-size: 0.8125rem; line-height: 1.35; }
+  .whack-duel-rules-text { --duel-rules-leading: 1.35; font-size: 0.8125rem; }
   .whack-duel-cta { font-size: 1rem; }
 }
