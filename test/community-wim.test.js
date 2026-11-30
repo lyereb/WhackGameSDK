@@ -5,6 +5,7 @@ import test from "node:test";
 import { readCommunityRoom, resolveCommunityWsUrl } from "../src/community-room.js";
 import { createCommunityWimClient } from "../src/community-wim.js";
 import { createSession } from "../src/session.js";
+import { createTrafficLog } from "../src/traffic-log.js";
 
 function createFakeWebSocketClass() {
   const sockets = [];
@@ -41,6 +42,10 @@ test("resolveCommunityWsUrl derives ws/wss from room endpoint and validates expl
     "https://api.example.com",
   );
   assert.equal(resolveCommunityWsUrl(httpsRoom).href, "wss://api.example.com/ws");
+  const testRoom = readCommunityRoom(
+    "https://game.example.com/?group_id=0&game_id=12&id=G_123456", "https://api-test.whackgroup.com",
+  );
+  assert.equal(resolveCommunityWsUrl(testRoom).href, "wss://api-test.whackgroup.com/im/ws");
   assert.equal(
     resolveCommunityWsUrl(httpsRoom, "wss://wim.example.com/ws", "https://game.example.com/").href,
     "wss://wim.example.com/ws",
@@ -65,6 +70,9 @@ test("WIM client joins room after connection.ready, parses nested events, and se
   const { FakeWebSocket, sockets } = createFakeWebSocketClass();
   const statuses = [];
   const events = [];
+  const log = createTrafficLog();
+  let diagnostics;
+  log.subscribe((value) => { diagnostics = value; });
   let joined = 0;
   let released = 0;
 
@@ -74,6 +82,7 @@ test("WIM client joins room after connection.ready, parses nested events, and se
     playerId: "20001",
     token: "wim-secret-jwt",
     WebSocketImpl: FakeWebSocket,
+    log,
     onStatus: (status) => statuses.push(status),
     onJoined: () => { joined += 1; },
     onEvent: (event) => events.push(event),
@@ -85,6 +94,7 @@ test("WIM client joins room after connection.ready, parses nested events, and se
   assert.equal(sockets.length, 1);
   assert.equal(sockets[0].url, "wss://wim.example.com/ws?token=wim-secret-jwt");
   assert.deepEqual(statuses, ["connecting"]);
+  sockets[0].dispatchEvent(new Event("open"));
 
   sockets[0].receive({ type: "connection.ready", payload: { user_id: 20001 } });
   assert.deepEqual(sockets[0].sent, [{ type: "room.join", payload: { room_id: "G_123456" } }]);
@@ -130,6 +140,18 @@ test("WIM client joins room after connection.ready, parses nested events, and se
   assert.deepEqual(sockets[0].sent.at(-1), { type: "room.leave", payload: { room_id: "G_123456" } });
   assert.equal(client.status, "closed");
   assert.equal(released, 0);
+  assert.match(diagnostics, /WIM WebSocket 握手成功 #1[\s\S]+"stage": "waiting_ready"/);
+  assert.match(diagnostics, /WIM 发送 #1[\s\S]+"stage": "joining_room"[\s\S]+"type": "room.join"/);
+  assert.match(diagnostics, /WIM 接收 #1[\s\S]+"type": "room.joined"[\s\S]+"status": "open"/);
+
+  assert.equal(client.connect(), true);
+  sockets[1].dispatchEvent(Object.assign(new Event("close"), {
+    code: 4001, reason: "expired wim-secret-jwt", wasClean: true,
+  }));
+  assert.equal(client.status, "closed");
+  assert.match(diagnostics, /WIM 连接 #2[\s\S]+WIM WebSocket 关闭 #2[\s\S]+"code": 4001/);
+  assert.match(diagnostics, /"reason": "expired \[已隐藏\]",\s+"was_clean": true/);
+  assert.doesNotMatch(diagnostics, /wim-secret-jwt|\?token=/);
 });
 
 test("community session connects to WIM after room info, syncs live events, reconnects, and handles release", async (t) => {

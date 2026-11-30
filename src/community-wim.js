@@ -18,24 +18,48 @@ export function createCommunityWimClient({
   }
   const baseUrl = url instanceof URL ? new URL(url.href) : new URL(url);
   const logUrl = `${baseUrl.origin}${baseUrl.pathname}`;
+  const joinTimeoutMs = 10000;
   let socket;
+  let attempt;
+  let attemptCount = 0;
   let status = "idle";
   let joined = false;
   let released = false;
   let joinTimer;
 
+  function writeLog(label, details, connectionAttempt = attempt) {
+    if (!log || !connectionAttempt) return;
+    log.write(`${label} #${connectionAttempt.number}`, {
+      url: logUrl,
+      room_id: roomId,
+      stage: connectionAttempt.stage,
+      elapsed_ms: Math.round(performance.now() - connectionAttempt.startedAt),
+      ...details,
+    });
+  }
+
+  function redactToken(text) {
+    if (typeof text !== "string" || !token) return text;
+    return text.replaceAll(token, "[已隐藏]").replaceAll(encodeURIComponent(token), "[已隐藏]");
+  }
+
+  function socketFailure(message, error) {
+    const detail = redactToken(error?.message);
+    return new Error(detail ? `${message} ${detail}` : message);
+  }
+
   function setStatus(next, error) {
     if (status === next) return;
     status = next;
     if (next !== "connecting") clearTimeout(joinTimer);
-    log?.write("WIM 连接状态", { status: next, room_id: roomId });
+    writeLog("WIM 连接状态", { status: next, message: error?.message });
     onStatus?.(next, error);
   }
 
   function sendRaw(current, message) {
     if (socket !== current || current.readyState !== WebSocketImpl.OPEN) return false;
-    log?.write("WIM 发送", message);
     current.send(JSON.stringify(message));
+    writeLog("WIM 发送", { message });
     return true;
   }
 
@@ -51,7 +75,7 @@ export function createCommunityWimClient({
       onError?.(new Error("WIM 消息 JSON 解析失败", { cause: error }));
       return;
     }
-    log?.write("WIM 接收", envelope);
+    writeLog("WIM 接收", { message: envelope });
 
     const { type, payload } = envelope ?? {};
     if (type === "connection.ready") {
@@ -59,10 +83,11 @@ export function createCommunityWimClient({
         closeSocket(new Error("WIM 连接用户与当前玩家不匹配。"));
         return;
       }
+      attempt.stage = "joining_room";
       try {
         sendRaw(current, { type: "room.join", payload: { room_id: roomId } });
       } catch (error) {
-        closeSocket(error);
+        closeSocket(socketFailure("WIM 发送入房请求失败。", error));
       }
       return;
     }
@@ -70,6 +95,7 @@ export function createCommunityWimClient({
     if (type === "room.joined") {
       if (payload?.room_id !== roomId) return;
       joined = true;
+      attempt.stage = "joined";
       setStatus("open");
       onJoined?.();
       return;
@@ -111,25 +137,35 @@ export function createCommunityWimClient({
     if (released || socket) return false;
     const connectUrl = new URL(baseUrl.href);
     connectUrl.searchParams.set("token", token);
-    log?.write("WIM 连接", { url: logUrl, room_id: roomId });
+    const currentAttempt = { number: ++attemptCount, stage: "handshake", startedAt: performance.now() };
+    attempt = currentAttempt;
+    writeLog("WIM 连接", { player_id: playerId, join_timeout_ms: joinTimeoutMs });
     setStatus("connecting");
 
     let current;
     try {
       current = new WebSocketImpl(connectUrl.href);
     } catch (error) {
-      setStatus("closed", error);
+      setStatus("closed", socketFailure("WIM WebSocket 初始化失败。", error));
       return false;
     }
     socket = current;
     joined = false;
-    joinTimer = setTimeout(() => closeSocket(new Error("WIM 加入聊天室超时。")), 10000);
+    joinTimer = setTimeout(() => closeSocket(new Error("WIM 加入聊天室超时。")), joinTimeoutMs);
 
+    current.addEventListener("open", () => {
+      if (socket !== current) return;
+      currentAttempt.stage = "waiting_ready";
+      writeLog("WIM WebSocket 握手成功");
+    });
     current.addEventListener("message", ({ data }) => handleMessage(current, data));
     current.addEventListener("error", () => {
-      if (socket === current) closeSocket(new Error("WIM WebSocket 连接错误。"));
+      if (socket !== current) return;
+      writeLog("WIM WebSocket 错误", { ready_state: current.readyState });
+      closeSocket(new Error("WIM WebSocket 连接错误。"));
     });
-    current.addEventListener("close", ({ code }) => {
+    current.addEventListener("close", ({ code, reason, wasClean }) => {
+      writeLog("WIM WebSocket 关闭", { code, reason: redactToken(reason), was_clean: wasClean }, currentAttempt);
       if (socket !== current) return;
       socket = undefined;
       joined = false;

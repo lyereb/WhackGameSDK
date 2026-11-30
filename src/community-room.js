@@ -230,7 +230,8 @@ export function resultRuleUnit(rule) {
 export function resolveCommunityWsUrl(room, wsUrl, pageUrl) {
   const base = pageUrl ? new URL(pageUrl) : room.endpoint;
   if (wsUrl === undefined) {
-    const derived = new URL("/ws", room.endpoint);
+    const path = room.endpoint.hostname === "api-test.whackgroup.com" ? "/im/ws" : "/ws";
+    const derived = new URL(path, room.endpoint);
     derived.protocol = room.endpoint.protocol === "https:" ? "wss:" : "ws:";
     return derived;
   }

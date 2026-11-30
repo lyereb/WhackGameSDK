@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.11.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.12.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -61,7 +61,7 @@ sdk.start();
 
 SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Bearer JWT，向 `/games/room/info` 发送表单 POST 请求。表单携带 `group_id`、`game_id` 和 `chat_room_id`。统一打包脚本会将对应环境的 `roomApiBaseUrl` 写入 ZIP 内的 `sdk.config.json`。直接运行 SDK 时，`roomApiBaseUrl` 省略则使用网页同源地址。跨域 API 服务需允许游戏网页来源和 `Authorization` 请求头。社群 PK 模式可独立运行，此时初始化可省略 `transport`。
 
-获取房间信息成功后，SDK 会使用原生返回的 `im_token` 连接 WIM WebSocket 聊天室（默认推导自 API 主机的 `/ws`，也可在 `sdk.config.json` 或初始化参数中设置 `"roomWsUrl": "wss://wim.example.com/ws"` 或测试环境的 `"ws://<wim-host>:13001/ws"`）。握手收到 `connection.ready` 后自动发送 `room.join`，收到 `room.joined` 后实时处理 `game_room_apply`、`game_room_unapply`、`game_start`、`whackgroup:game_pk_result` 及 `room.released` 事件。断线重连重新加入聊天室后会自动再次调用 `/games/room/info` 恢复最新房间状态；销毁 SDK 时自动发送 `room.leave` 并断开连接。
+获取房间信息成功后，SDK 会使用原生返回的 `im_token` 连接 WIM WebSocket 聊天室。统一打包脚本会写入对应环境的 `roomWsUrl`。省略 `roomWsUrl` 时，`api-test.whackgroup.com` 使用 `/im/ws`，其他 API 主机使用 `/ws`。收到 `connection.ready` 后自动发送 `room.join`，收到 `room.joined` 后实时处理 `game_room_apply`、`game_room_unapply`、`game_start`、`whackgroup:game_pk_result` 及 `room.released` 事件。断线重连重新加入聊天室后会自动再次调用 `/games/room/info` 恢复最新房间状态。销毁 SDK 时会自动发送 `room.leave` 并断开连接。
 
 成功后，SDK 更新大厅的游戏名称、图标、规则和玩家席位，并按服务器的 `players[].status` 显示准备状态，同时根据 `creator.user_id` 区分房主与非房主：
 
@@ -78,7 +78,7 @@ SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Beare
 向 `POST /games/room/result` 提交 `completed=true` 和 `scores`。提交失败会在等待页显示错误并允许重试。
 等待页展示本人成绩，最终成绩和胜负来自 WIM 的 `whackgroup:game_pk_result` 广播。
 
-大厅右上角的「调试」显示 SDK 房间 HTTP 请求与响应、传输层连接状态以及收发消息。「重新连接」在连接支持重试时显示在这个面板。日志保存在当前页面内存中，最多保留 100 条，可以在面板中清空。登录令牌和密码等字段会隐藏。`sdk.config.json` 的 `debugEnabled` 控制入口，省略时默认开启，配置加载失败时入口关闭。
+大厅右上角的「调试」显示 SDK 房间 HTTP 请求与响应、传输层连接状态以及收发消息。WIM 日志按连接尝试编号，记录地址、握手、入房阶段、耗时、失败信息和浏览器提供的关闭码、关闭原因及是否正常关闭。「重新连接」在连接支持重试时显示在这个面板。日志保存在当前页面内存中，最多保留 100 条，可以在面板中清空。连接地址只显示主机和路径，登录令牌和密码等字段会隐藏。`sdk.config.json` 的 `debugEnabled` 控制入口，省略时默认开启，配置加载失败时入口关闭。
 
 房间 HTTP 日志包含请求编号、地址、方法、请求头、表单参数、编码后的请求体，以及对应的响应状态、响应头和响应内容。网络错误和取消也会记录。请求编号用于配对并发请求和响应；单条内容超过 100,000 个字符时会标记截断。
 
@@ -138,9 +138,9 @@ sdk.start();
 
 1. 将 SDK 根目录的 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。文件使用 Windows 自带的 PowerShell 和 .NET 压缩功能，单独复制这一个文件即可运行。
 2. 在游戏自己的 `sdk.config.json` 中维护版本，省略 `version` 时使用 `"1.00"`。构建游戏，确认发布目录中已经有 `index.html`。脚本默认读取项目根目录的 `sdk.config.json`，并使用 `dist` 作为发布目录。
-3. 双击复制过来的 `打包游戏.cmd`，一次生成两个 ZIP。`release/Game-test.zip` 使用 `https://api-test.whackgroup.com` 并开启大厅调试入口。`release/Game.zip` 使用 `https://api.whackgroup.com` 并关闭调试入口。两包的 `sdk.config.json`、`version.json` 与 `index.html` 同级。上传对应环境的 ZIP 并解压到静态站点目录。
+3. 双击复制过来的 `打包游戏.cmd`，一次生成两个 ZIP。测试包 `release/Game-test.zip` 的 HTTP 和 WIM 地址分别是 `https://api-test.whackgroup.com` 和 `wss://api-test.whackgroup.com/im/ws`，大厅调试入口开启。正式包 `release/Game.zip` 的地址分别是 `https://api.whackgroup.com` 和 `wss://api.whackgroup.com/ws`，大厅调试入口关闭。两包的 `sdk.config.json`、`version.json` 与 `index.html` 同级。上传对应环境的 ZIP 并解压到静态站点目录。
 
-游戏使用其他目录时，修改复制件顶部的 `WHACK_PACK_CONFIG`、`WHACK_PACK_SOURCE`、`WHACK_PACK_TEST_ARCHIVE` 或 `WHACK_PACK_ARCHIVE`。这些路径以复制件所在目录为基准，两个 ZIP 放在发布目录外。配置在 `public/sdk.config.json` 的游戏，将 `WHACK_PACK_CONFIG` 改成该路径即可。环境 API 地址随 ZIP 内的配置文件发布，源配置和构建目录的配置可继续用于本地开发。若游戏调用 SDK 时显式传入 `roomApiBaseUrl`，该参数会覆盖包内配置。
+游戏使用其他目录时，修改复制件顶部的 `WHACK_PACK_CONFIG`、`WHACK_PACK_SOURCE`、`WHACK_PACK_TEST_ARCHIVE` 或 `WHACK_PACK_ARCHIVE`。这些路径以复制件所在目录为基准，两个 ZIP 放在发布目录外。配置在 `public/sdk.config.json` 的游戏，将 `WHACK_PACK_CONFIG` 改成该路径即可。环境 API 和 WIM 地址随 ZIP 内的配置文件发布，源配置和构建目录的配置可继续用于本地开发。游戏调用 SDK 时显式传入的 `roomApiBaseUrl` 或 `roomWsUrl` 会覆盖包内对应配置。
 
 需要双击时一并构建的游戏，可以取消脚本顶部 `call npm.cmd run build || goto done` 那一行的注释，或换成游戏实际的构建命令。自动化中可执行 `打包游戏.cmd --no-pause`。配置有误、发布目录缺少入口或压缩失败时，脚本会报错并保留已有 ZIP。
 
