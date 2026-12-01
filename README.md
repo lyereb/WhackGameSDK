@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.35.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.36.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -278,6 +278,10 @@ function finishDistanceRound(context, bestDistanceMeters) {
 1. `context.finish` 成功接收成绩后，SDK 进入等待页，按本局规则显示本人分数，并使用当前玩家的 JWT 向 `POST /games/room/result` 提交 `completed=true` 和 `scores`。
 2. 提交失败时，等待页显示失败原因及「重试提交」按钮。
 3. 收到 WIM 的 `whackgroup:game_pk_result` 广播后，SDK 显示成绩和服务端判定的胜负。首条广播缺少成绩时，结算页会在同一房间的后续广播补齐双方成绩后更新。最终结算优先使用广播携带的 `result_rules`，缺省时使用房间规则。多项规则并存时，结算页显示 `priority_weight` 最小的规则对应的成绩。当前房间结算后，WIM 断开属于正常流程，断开详情仍会写入调试日志。
+
+结算由 WIM 的 `message.created` 消息下发，`payload.message.room_id` 标识本局聊天室。SDK 解码 `message.content` 和其中的 `data` 后读取 `status`、`winner_user_ids` 和 `players`。结算 `data` 可省略 `group_id`、`game_id` 和 `chat_room_id`，如果携带这些字段，仍须与当前房间一致。
+
+结算按 `players[].user_id` 对应对战席位。`players[].scores` 提供成绩，`players[].user.nick_name` 和 `players[].user.head_img` 提供结算页上的昵称和头像。资料缺失时使用开局时已获取的玩家信息。
 
 ### 自定义传输的结算消息
 

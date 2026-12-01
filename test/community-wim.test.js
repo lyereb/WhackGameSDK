@@ -367,16 +367,15 @@ test("community PK syncs seats and scores and updates a partial WIM result when 
   let players = [{ index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } }];
   let roomStatus = 1;
   const rule = { rule_code: "DISTANCE", priority_weight: 1, result_direction: 2, rule_config: '{"unit":"centimeter"}' };
-  const resultRoom = { group_id: 10001, game_id: 12, chat_room_id: "G_123456", status: 250, forced: false };
   const submitted = new Map();
   let failFirstSubmission = true;
 
-  function broadcastEvent(event, data) {
+  function broadcastEvent(event, data, roomId = "G_123456") {
     const envelope = {
       type: "message.created",
       payload: {
         message: {
-          room_id: "G_123456",
+          room_id: roomId,
           sender_id: 20001,
           message_type: "custom",
           content: JSON.stringify({ event, data: JSON.stringify(data) }),
@@ -553,13 +552,19 @@ test("community PK syncs seats and scores and updates a partial WIM result when 
   assert.equal(guest.started[0].finish({ scores: [{ type: "DISTANCE", score: 720 }] }), true);
   await tWait(() => submitted.size === 2);
   const roomResult = {
-    ...resultRoom,
+    status: 250,
     winner_user_ids: [20001],
     players: [
       { user_id: 20001, scores: [{ type: "DISTANCE", score: submitted.get(20001) }] },
       { user_id: 20002, scores: [] },
     ],
   };
+  broadcastEvent("whackgroup:game_pk_result", roomResult, "G_OTHER");
+  for (const mismatchedId of [{ group_id: 2 }, { game_id: 13 }, { chat_room_id: "G_OTHER" }]) {
+    broadcastEvent("whackgroup:game_pk_result", { ...roomResult, ...mismatchedId });
+  }
+  assert.equal(host.screen.settlement.status, "waiting");
+  assert.equal(guest.screen.settlement.status, "waiting");
   broadcastEvent("whackgroup:game_pk_result", roomResult);
   for (const client of [host, guest]) {
     assert.equal(client.screen.settlement.status, "finished");
@@ -570,14 +575,21 @@ test("community PK syncs seats and scores and updates a partial WIM result when 
     ...roomResult,
     winner_user_ids: [20002],
     players: [
+      {
+        user_id: 20002,
+        user: { user_id: "20002", nick_name: "新昵称", head_img: "https://example.com/avatar.png" },
+        scores: [{ user_id: 20002, type: "DISTANCE", score: submitted.get(20002) }],
+      },
       roomResult.players[0],
-      { user_id: 20002, scores: [{ type: "DISTANCE", score: submitted.get(20002) }] },
     ],
   });
   broadcastEvent("whackgroup:game_pk_result", roomResult);
   for (const client of [host, guest]) {
     assert.deepEqual(client.screen.settlement.scores, [650, 720]);
     assert.equal(client.screen.settlement.winnerSlot, 1);
+    assert.equal(client.screen.settlement.players[0].name, "房主");
+    assert.equal(client.screen.settlement.players[1].name, "新昵称");
+    assert.equal(client.screen.settlement.players[1].avatarUrl, "https://example.com/avatar.png");
   }
   assert.equal(spectator.screen.lobby.inProgress, false);
   await host.screen.actions.exitSettlement();

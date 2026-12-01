@@ -1,7 +1,7 @@
 import { normalizeLobbyState, normalizeSettlement } from "./duel-state.js";
 import {
   applyCommunityRoom, applyRoomApplyEvent, applyRoomUnapplyEvent, communityLobbyState,
-  communitySettlementFromResult, fetchCommunityRoom, matchesCommunityRoomEvent, resolveCommunityWsUrl,
+  communitySettlementFromResult, fetchCommunityRoom, matchesCommunityResultEvent, matchesCommunityRoomEvent, resolveCommunityWsUrl,
   primaryResultRule, resultRuleUnit, RoomConnectionError, RoomNotFoundError, startCommunityRoom, submitCommunityResult,
 } from "./community-room.js";
 import { createCommunityWimClient } from "./community-wim.js";
@@ -94,7 +94,7 @@ export function createSession({
     }
   }
 
-  function handleCommunityWimEvent({ event, data }) {
+  function handleCommunityWimEvent({ event, data, message }) {
     if (phase === "destroyed" || roomReleased) return;
     if (event === "game_room_apply") {
       if (!roomInfo) return;
@@ -141,7 +141,7 @@ export function createSession({
       return;
     }
     if (event === "whackgroup:game_pk_result") {
-      if (!matchesCommunityRoomEvent(room, data)) return;
+      if (!matchesCommunityResultEvent(room, data, message?.room_id)) return;
       communityResultReceived = true;
       if (roomInfo) {
         roomInfo = { ...roomInfo, status: Number.isInteger(data.status) ? data.status : 250 };
