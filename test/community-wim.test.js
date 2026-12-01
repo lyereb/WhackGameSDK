@@ -619,6 +619,136 @@ test("community PK syncs seats and scores and updates a partial WIM result when 
   spectator.session.destroy();
 });
 
+test("community PK result omitting winner_user_ids settles as draw before room release", async (t) => {
+  const sockets = [];
+  class FakeWebSocket extends EventTarget {
+    static OPEN = 1;
+    static CLOSED = 3;
+    constructor(url) {
+      super();
+      this.url = url;
+      this.readyState = FakeWebSocket.OPEN;
+      sockets.push(this);
+    }
+    send() {}
+    close() {
+      this.readyState = FakeWebSocket.CLOSED;
+      this.dispatchEvent(Object.assign(new Event("close"), { code: 1006, reason: "", wasClean: false }));
+    }
+    receive(message) {
+      this.dispatchEvent(Object.assign(new Event("message"), { data: JSON.stringify(message) }));
+    }
+  }
+
+  const server = createServer(async (request, response) => {
+    for await (const chunk of request) { void chunk; }
+    if (request.url === "/games/room/info") {
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+        code: 0,
+        data: {
+          group_id: 10001,
+          game_id: 31,
+          chat_room_id: "G_draw_room",
+          status: 1,
+          locked: false,
+          creator: { user_id: 20001, nick_name: "房主" },
+          user: { user_id: 20001, wim: { token: "tok", expires_in: 7200 } },
+          players: [
+            { index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } },
+            { index: 2, status: 1, user: { user_id: 20002, nick_name: "对手" } },
+          ],
+          game_info: { game_name: "外卖跳一跳" },
+          result_rules: [{ rule_code: "DISTANCE" }],
+        },
+      }));
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ code: 0, data: null }));
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const room = readCommunityRoom(`${origin}/?group_id=10001&game_id=31&chat_room_id=G_draw_room`);
+  const screen = {};
+  const started = [];
+  let appCallbacks;
+  const session = createSession({
+    gameId: "31",
+    room,
+    roomWsUrl: new URL("ws://127.0.0.1:13001/ws"),
+    explicitRoomWsUrl: true,
+    webSocketImpl: FakeWebSocket,
+    game: {
+      start(context) { started.push(context); },
+      stop() {},
+    },
+    appUser: {
+      start(callbacks) { appCallbacks = callbacks; },
+      get() { return { id: "20001", nickname: "房主", avatarUrl: "" }; },
+      destroy() {},
+    },
+    view: {
+      mount() {},
+      setConnection() {},
+      setError() {},
+      showLobby() {},
+      updateLobby() {},
+      updateRoomBranding() {},
+      setLobbyBusy() {},
+      setLobbyError() {},
+      showGame() { return {}; },
+      showSettlement(result) { screen.settlement = result; },
+      setSettlementUpload() {},
+      setCommunitySubmission() {},
+      destroy() {},
+    },
+  });
+
+  session.start();
+  appCallbacks.onUser({ id: "20001", nickname: "房主", avatarUrl: "" }, "jwt");
+  await tWait(() => sockets.length === 1);
+  sockets[0].receive({ type: "connection.ready", payload: { user_id: 20001 } });
+  sockets[0].receive({ type: "room.joined", payload: { room_id: "G_draw_room" } });
+  sockets[0].receive({
+    type: "message.created",
+    payload: {
+      message: {
+        room_id: "G_draw_room",
+        content: JSON.stringify({
+          event: "game_start",
+          data: JSON.stringify({ group_id: 10001, game_id: 31, chat_room_id: "G_draw_room" }),
+        }),
+      },
+    },
+  });
+  started[0].finish({ scores: [{ type: "DISTANCE", score: 0 }] });
+  sockets[0].receive({
+    type: "message.created",
+    payload: {
+      message: {
+        room_id: "G_draw_room",
+        content: JSON.stringify({
+          event: "whackgroup:game_pk_result",
+          data: JSON.stringify({
+            status: 250,
+            players: [
+              { user_id: 20001, scores: [{ user_id: 20001, type: "DISTANCE", score: 0 }] },
+              { user_id: 20002, scores: [{ user_id: 20002, type: "DISTANCE", score: 0 }] },
+            ],
+          }),
+        }),
+      },
+    },
+  });
+  sockets[0].receive({ type: "room.released", payload: { room_id: "G_draw_room" } });
+  assert.equal(screen.settlement.status, "finished");
+  assert.equal(screen.settlement.winnerSlot, null);
+  assert.deepEqual(screen.settlement.scores, [0, 0]);
+  session.destroy();
+});
+
 async function tWait(condition) {
   for (let attempt = 0; attempt < 50; attempt++) {
     if (condition()) return;

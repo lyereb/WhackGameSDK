@@ -353,7 +353,9 @@ export function communitySettlementFromResult({ status, players: resultPlayers, 
     const score = entry.scores.find((item) => item?.type === primaryCode)?.score;
     return isResultScore(primaryCode, score) ? score : undefined;
   });
-  const winners = new Set(winnerUserIds.map((id) => decimalId(id)).filter(Boolean));
+  const winners = new Set(
+    Array.isArray(winnerUserIds) ? winnerUserIds.map((id) => decimalId(id)).filter(Boolean) : [],
+  );
   const slot0Won = Boolean(players[0] && winners.has(players[0].id));
   const slot1Won = Boolean(players[1] && winners.has(players[1].id));
   const winnerSlot = slot0Won && !slot1Won ? 0 : (slot1Won && !slot0Won ? 1 : null);

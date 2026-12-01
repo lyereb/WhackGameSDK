@@ -141,7 +141,8 @@ export function createSession({
       return;
     }
     if (event === "whackgroup:game_pk_result") {
-      if (!Number.isInteger(data?.status) || !Array.isArray(data.players) || !Array.isArray(data.winner_user_ids)) return;
+      if (!Number.isInteger(data?.status) || !Array.isArray(data.players) ||
+          (data.winner_user_ids != null && !Array.isArray(data.winner_user_ids))) return;
       communityResultReceived = true;
       if (roomInfo) {
         roomInfo = { ...roomInfo, status: data.status };

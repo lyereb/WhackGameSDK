@@ -2,6 +2,21 @@
 
 适用版本 0.1.9。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
 
+## 新游戏接入清单
+
+1. 从原游戏的核心玩法中提炼出**一局独立、能在约定时限内结束的双人 PK**。按[游戏端 PK 玩法](#游戏端-pk-玩法)定义玩法目标、双方条件、计时、结束条件和成绩规则。
+2. 按[安装和初始化](#安装和初始化)接入 SDK 并配置 `sdk.config.json`，通过[游戏生命周期](#游戏生命周期)接入 PK 局，验证两端开局、正常完成、到时结束和成绩提交。
+3. **统一打包是必做项，静态游戏也要接入。** 将 SDK 自带的 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录，随项目源码保留。按[统一打包与游戏版本](#统一打包与游戏版本)准备发布目录。
+4. 在游戏项目运行 `打包游戏.cmd --no-pause`。验收时确认同时生成 `release/Game-test.zip` 和 `release/Game.zip`，两包包含完整的游戏运行文件和 SDK 资源，版本号正确，API、WIM 和调试入口分别对应测试与正式环境。
+
+## 游戏端 PK 玩法
+
+游戏端可复用原游戏的操作和关卡，单独定义一局 PK 的流程。玩家进入 PK 局后可以直接开始该局挑战，双方在相同的规则和时限下产生可比较的成绩。
+
+- **玩法目标与共同条件。** 明确玩家本局要完成什么，以及双方使用的关卡、难度和初始状态。如果需要随机选关，社群 PK 可以用 `context.payload.chatRoomId` 作为共同种子，双方按同一套算法从同一关卡池抽取。
+- **计时与结束。** 明确玩家何时可以操作、何时正式计时，以及单局最长时限。SDK 的 `3 → 2 → 1` 是开局倒计时，游戏端在 `game.start(context)` 之后按玩法规则开启本局计时。定义达到目标和时间耗尽时各自的结束条件，以及超时未完成如何计入结果。
+- **成绩与提交。** 明确比较哪项成绩、采用什么单位、哪个方向更优。可以比固定时间内获得的分数或跑出的距离，也可以比时限内完成同一目标的用时。游戏达到本地结束条件时调用一次 `context.finish(...)` 自动提交。社群 PK 按[成绩规则](#社群-pk-成绩规则)提供 `scores`。
+
 ## 本地体验
 
 在 SDK 项目目录运行 `npm run demo`，打开[本地演示](http://127.0.0.1:4173)。点击蓝方和红方席位，确认头像和玩家 ID 出现，再点「准备」和「开始对战」。演示在同一页面模拟两个玩家和服务端。命中目标三次可结束本局，也可以在进行中由模拟服务器强制结束。
@@ -12,9 +27,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.37.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
-
-新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.38.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 ### 从配置文件初始化
 
@@ -138,7 +151,7 @@ sdk.start();
 ## 统一打包与游戏版本
 
 1. 将 SDK 根目录的 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。文件使用 Windows 自带的 PowerShell 和 .NET 压缩功能，单独复制这一个文件即可运行。
-2. 在游戏自己的 `sdk.config.json` 中维护版本，省略 `version` 时使用 `"1.00"`。构建游戏，确认发布目录中已经有 `index.html`。脚本默认读取项目根目录的 `sdk.config.json`，并使用 `dist` 作为发布目录。
+2. 在游戏自己的 `sdk.config.json` 中维护版本，省略 `version` 时使用 `"1.00"`。脚本默认读取项目根目录的 `sdk.config.json`，并使用 `dist` 作为发布目录。构建游戏后，确认发布目录中有 `index.html` 以及页面用到的游戏脚本、样式、资源和 SDK 文件。静态游戏可在打包脚本的构建步骤中直接将这些运行文件复制到发布目录。
 3. 双击复制过来的 `打包游戏.cmd`，一次生成两个 ZIP。测试包 `release/Game-test.zip` 的 HTTP 和 WIM 地址分别是 `https://api-test.whackgroup.com` 和 `wss://api-test.whackgroup.com/im/ws`，大厅调试入口开启。正式包 `release/Game.zip` 的地址分别是 `https://api.whackgroup.com` 和 `wss://api.whackgroup.com/ws`，大厅调试入口关闭。两包的 `sdk.config.json`、`version.json` 与 `index.html` 同级。上传对应环境的 ZIP 并解压到静态站点目录。
 
 游戏使用其他目录时，修改复制件顶部的 `WHACK_PACK_CONFIG`、`WHACK_PACK_SOURCE`、`WHACK_PACK_TEST_ARCHIVE` 或 `WHACK_PACK_ARCHIVE`。这些路径以复制件所在目录为基准，两个 ZIP 放在发布目录外。配置在 `public/sdk.config.json` 的游戏，将 `WHACK_PACK_CONFIG` 改成该路径即可。环境 API 和 WIM 地址随 ZIP 内的配置文件发布，源配置和构建目录的配置可继续用于本地开发。游戏调用 SDK 时显式传入的 `roomApiBaseUrl` 或 `roomWsUrl` 会覆盖包内对应配置。
@@ -279,7 +292,7 @@ function finishDistanceRound(context, bestDistanceMeters) {
 2. 提交失败时，等待页显示失败原因及「重试提交」按钮。
 3. 收到 WIM 的 `whackgroup:game_pk_result` 广播后，SDK 显示成绩和服务端判定的胜负。首条广播缺少成绩时，结算页会在同一房间的后续广播补齐双方成绩后更新。结算按房间信息的 `result_rules` 显示 `priority_weight` 最小的规则对应的成绩。当前房间结算后，WIM 断开属于正常流程，断开详情仍会写入调试日志。
 
-结算由 WIM 的 `message.created` 消息下发，`payload.message.room_id` 标识本局聊天室。SDK 解码 `message.content` 和其中的 `data` 后读取整数 `status`、`winner_user_ids` 数组和 `players` 数组。
+结算由 WIM 的 `message.created` 消息下发，`payload.message.room_id` 标识本局聊天室。SDK 解码 `message.content` 和其中的 `data` 后读取整数 `status`、`players` 数组和可选的 `winner_user_ids` 数组；`winner_user_ids` 缺省、为 `null`、为空数组或包含双方玩家时，按平局展示（显示「本局平局」状态与双方「平」角标）。
 
 结算按 `players[].user_id` 对应对战席位。`players[].scores` 提供成绩，`players[].user.nick_name` 和 `players[].user.head_img` 提供结算页上的昵称和头像。资料缺失时使用开局时已获取的玩家信息。
 

@@ -90,6 +90,21 @@ test("settlement only formats scores that belong to the configured standard rule
   assert.equal(formatResultScore(result.scores[0], result.scoreRuleCode, result.scoreUnit), "01:05");
 });
 
+test("omitted or empty winner_user_ids settles as a draw", () => {
+  const round = { players: [{ id: "101" }, { id: "102" }], localSlot: 0 };
+  const rules = [{ rule_code: RESULT_RULE_CODES.DISTANCE }];
+  const players = [
+    { user_id: 101, scores: [{ type: RESULT_RULE_CODES.DISTANCE, score: 0 }] },
+    { user_id: 102, scores: [{ type: RESULT_RULE_CODES.DISTANCE, score: 0 }] },
+  ];
+  for (const extra of [{}, { winner_user_ids: null }, { winner_user_ids: [] }, { winner_user_ids: [101, 102] }]) {
+    const result = communitySettlementFromResult({ status: 250, players, ...extra }, round, rules);
+    assert.equal(result.status, "finished");
+    assert.equal(result.winnerSlot, null);
+    assert.deepEqual(result.scores, [0, 0]);
+  }
+});
+
 test("room info sends authenticated form data and maps host, guest, seats and permissions", async (t) => {
   const requests = [];
   const info = {

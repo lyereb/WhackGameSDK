@@ -82,6 +82,12 @@
 }
 
 .whack-settlement[data-status="waiting"] .whack-settlement-status::before { background: #287bdb; }
+.whack-settlement[data-outcome="draw"] .whack-settlement-status {
+  border: 1px solid #c3d5ec;
+  background: linear-gradient(135deg, #e7f0fb, #edf3fa);
+  color: #2c5182;
+}
+.whack-settlement[data-outcome="draw"] .whack-settlement-status::before { background: #477bc2; }
 .whack-settlement[data-status="closed"] .whack-settlement-status {
   color: #465165;
   font-size: clamp(1rem, 4.6cqi, 1.25rem);
@@ -123,6 +129,14 @@
   border-color: #8db9ee;
   background: #fff9e9 url("./assets/settlement/winner-card.png") center / 100% 100% no-repeat;
   box-shadow: 0 0.5rem 1.1rem #4687cc30;
+}
+
+.whack-settlement-card[data-outcome="draw"] {
+  border-color: #b8cfe8;
+  background:
+    radial-gradient(circle at 50% 18%, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0) 64%),
+    linear-gradient(180deg, #f7fbff 0%, #e7f0f9 100%);
+  box-shadow: 0 0.45rem 1rem #3e699b1f;
 }
 
 .whack-settlement-portrait {
@@ -176,6 +190,12 @@
   color: #fff;
 }
 
+.whack-settlement-card[data-outcome="draw"] .whack-settlement-badge {
+  border-color: #8fb4e0;
+  background: linear-gradient(135deg, #4b84cc, #3669ab);
+  color: #fff;
+}
+
 .whack-settlement-player-id {
   min-width: 0;
   max-width: 100%;
@@ -208,6 +228,7 @@
   font-size: clamp(2.5rem, 16cqi, 4.5rem);
 }
 .whack-settlement-card[data-outcome="win"] .whack-settlement-score dd { color: #0667c7; }
+.whack-settlement-card[data-outcome="draw"] .whack-settlement-score dd { color: #2b5d9a; }
 
 .whack-settlement[data-status="closed"] .whack-settlement-deck {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

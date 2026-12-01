@@ -16,14 +16,16 @@ const uploadLabels = {
 
 export function createDuelSettlement(element, { title, iconUrl, actions, result }) {
   const { status, players, localSlot, scores, winnerSlot, summary, scoreRuleCode, scoreUnit } = result;
+  const isDraw = status === "finished" && !summary && winnerSlot !== 0 && winnerSlot !== 1;
   const panel = element("section", "whack-settlement");
   panel.dataset.status = status;
+  if (isDraw) panel.dataset.outcome = "draw";
   const body = element("div", "whack-settlement-body");
 
   const brand = element("header", "whack-settlement-brand");
   const logo = element("div", "whack-settlement-logo");
   logo.append(createGameIcon(element, iconUrl, "whack-settlement-icon"));
-  const state = element("p", "whack-settlement-status", headings[status]);
+  const state = element("p", "whack-settlement-status", isDraw ? "本局平局" : headings[status]);
   state.setAttribute("role", "status");
   brand.append(logo, element("h1", "whack-settlement-title", title), state);
 
@@ -57,6 +59,9 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
       const won = slot === winnerSlot;
       card.dataset.outcome = won ? "win" : "loss";
       portrait.append(element("span", "whack-settlement-badge", won ? "胜" : "负"));
+    } else if (isDraw) {
+      card.dataset.outcome = "draw";
+      portrait.append(element("span", "whack-settlement-badge", "平"));
     }
     card.append(portrait, element("p", "whack-settlement-player-id", player?.name || player?.id || "玩家身份未知"));
     if (status !== "closed" && !summary) {
