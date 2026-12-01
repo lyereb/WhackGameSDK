@@ -140,7 +140,7 @@ test("community room mode reads the HTTP credential from JSQueryInitInfo", () =>
   reader.destroy();
 });
 
-test("Android login reads the HTTP credential through window.Android when the legacy method is absent", () => {
+test("Android login reads the HTTP credential through window.Android when the legacy method is absent", async () => {
   const host = Object.assign(new EventTarget(), { WKWebViewJavascriptBridge: {} });
   const bridge = host.Android = {
     JSQueryInitInfo(...args) {
@@ -153,7 +153,7 @@ test("Android login reads the HTTP credential through window.Android when the le
   const reader = createAppUserReader({ defaultView: host, readyState: "complete" }, undefined, true);
   reader.start({ onUser: (...args) => received.push(args), onGuestRequired: assert.fail, onError: assert.fail });
   assert.deepEqual(received, [[{ id: "20001", nickname: "", avatarUrl: "" }, "http-fixture"]]);
-  assert.deepEqual(reader.inspect(), {
+  assert.deepEqual(await reader.inspect(), {
     ok: true, bridge: "window.Android", id: "20001", nickname: "",
     hasAvatar: false, hasHttpCredential: true,
   });
@@ -228,12 +228,12 @@ test("browser guest entry waits until load and is called only once", () => {
   reader.destroy();
 });
 
-test("debug queries the current native bridge and only returns profile and credential availability", () => {
+test("debug queries the current native bridge and only returns profile and credential availability", async () => {
   const host = new EventTarget();
   const reader = createAppUserReader({ defaultView: host, readyState: "complete" });
-  assert.equal(reader.inspect().code, "bridge_missing");
+  assert.equal((await reader.inspect()).code, "bridge_missing");
   host.WKWebViewJavascriptBridge = {};
-  assert.equal(reader.inspect().code, "method_missing");
+  assert.equal((await reader.inspect()).code, "method_missing");
   const bridge = host.WKWebViewJavascriptBridge;
   bridge.JSQueryInitInfo = function () {
     assert.equal(this, bridge);
@@ -242,15 +242,62 @@ test("debug queries the current native bridge and only returns profile and crede
       auth_token: "http-secret", im_token: "", phone: "private-phone",
     } });
   };
-  assert.deepEqual(reader.inspect(), {
+  assert.deepEqual(await reader.inspect(), {
     ok: true, bridge: "window.WKWebViewJavascriptBridge", id: "20001", nickname: "测试玩家", hasAvatar: true,
     hasHttpCredential: true,
   });
   assert.equal(reader.get(), null);
   bridge.JSQueryInitInfo = () => { throw new Error("private-native-error"); };
-  const failed = reader.inspect();
+  const failed = await reader.inspect();
   assert.equal(failed.code, "call_failed");
   assert.doesNotMatch(JSON.stringify(failed), /private-native-error/);
+});
+
+test("Lision bridge queues login until injection and supports object and string replies", async () => {
+  const host = new EventTarget();
+  let injectionRequests = 0;
+  host.webkit = { messageHandlers: { iOS_Native_InjectJavascript: {
+    postMessage(value) { assert.equal(value, null); injectionRequests += 1; },
+  } } };
+  const reader = createAppUserReader({ defaultView: host, readyState: "complete" }, undefined, true);
+  const login = new Promise((resolve, reject) => reader.start({
+    onUser: (...args) => resolve(args), onError: reject, onGuestRequired: assert.fail,
+  }));
+  const debug = reader.inspect();
+  assert.equal(injectionRequests, 1);
+  assert.equal(reader.get(), null);
+  assert.equal(host.WKWVJBCallbacks.length, 2);
+  const replies = [];
+  host.WKWebViewJavascriptBridge = {
+    callHandler(handlerName, data, callback) {
+      assert.equal(handlerName, "JSQueryInitInfo");
+      assert.equal(data, null);
+      replies.push(callback);
+    },
+  };
+  const pending = host.WKWVJBCallbacks;
+  delete host.WKWVJBCallbacks;
+  for (const ready of pending) ready(host.WKWebViewJavascriptBridge);
+  const payload = { user: { user_id: 20001, nick_name: "iOS 玩家", auth_token: "fixture-http-token" } };
+  replies[0](payload);
+  replies[1](JSON.stringify(payload));
+  assert.deepEqual(await login, [{ id: "20001", nickname: "iOS 玩家", avatarUrl: "" }, "fixture-http-token"]);
+  assert.deepEqual(await debug, {
+    ok: true, bridge: "window.WKWebViewJavascriptBridge", id: "20001", nickname: "iOS 玩家",
+    hasAvatar: false, hasHttpCredential: true,
+  });
+  assert.equal(reader.get().id, "20001");
+  reader.destroy();
+});
+
+test("Lision login reports when the native handler does not respond", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const host = Object.assign(new EventTarget(), { WKWebViewJavascriptBridge: { callHandler() {} } });
+  const reader = createAppUserReader({ defaultView: host, readyState: "complete" });
+  const result = reader.inspect();
+  t.mock.timers.tick(5000);
+  assert.equal((await result).code, "callback_timeout");
+  reader.destroy();
 });
 
 test("guest entry is skipped in recognized native hosts even without profile data", () => {

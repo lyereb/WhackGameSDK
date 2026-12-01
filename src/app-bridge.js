@@ -123,12 +123,78 @@ class AppInitError extends Error {
   }
 }
 
+const appInitBridgeNames = ["WKWebViewJavascriptBridge", "Android"];
+const wkInitBridgePath = "window.WKWebViewJavascriptBridge";
+
 function findAppInitBridge(host) {
-  for (const name of ["WKWebViewJavascriptBridge", "Android"]) {
+  for (const name of appInitBridgeNames) {
     const bridge = host?.[name];
     if (typeof bridge?.JSQueryInitInfo === "function") return { bridge, path: `window.${name}` };
   }
   return undefined;
+}
+
+function findWkInitTarget(host) {
+  const bridge = host?.WKWebViewJavascriptBridge;
+  if (typeof bridge?.callHandler === "function") return { bridge };
+  const inject = host?.webkit?.messageHandlers?.iOS_Native_InjectJavascript;
+  if (typeof inject?.postMessage === "function") return { inject };
+  return undefined;
+}
+
+function queryWkInitInfo(host, target, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    let queue;
+    let settled = false;
+    let waitingForInjection = !target.bridge;
+    const timer = setTimeout(() => finish(waitingForInjection
+      ? new AppInitError("bridge_timeout", "等待 iOS 原生桥注入超时。")
+      : new AppInitError("callback_timeout", "等待 iOS 的 JSQueryInitInfo 回调超时。")), 5000);
+    const cancel = () => finish(signal.reason);
+    signal.addEventListener("abort", cancel, { once: true });
+
+    function finish(error, response) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
+      if (Array.isArray(queue) && host.WKWVJBCallbacks === queue) {
+        const index = queue.indexOf(onBridgeReady);
+        if (index !== -1) queue.splice(index, 1);
+      }
+      if (error) reject(error);
+      else resolve(response);
+    }
+
+    function onBridgeReady(bridge) {
+      if (settled) return;
+      waitingForInjection = false;
+      if (typeof bridge?.callHandler !== "function") {
+        finish(new AppInitError("method_missing", "iOS 原生桥未提供 callHandler。"));
+        return;
+      }
+      try {
+        bridge.callHandler("JSQueryInitInfo", null, (response) => finish(null, response));
+      } catch {
+        finish(new AppInitError("call_failed", "调用 iOS 的 JSQueryInitInfo 时发生错误。"));
+      }
+    }
+
+    if (target.bridge) {
+      onBridgeReady(target.bridge);
+      return;
+    }
+    try {
+      // Lision's injected script drains this queue once the bridge is available.
+      queue = host.WKWVJBCallbacks ??= [];
+      const shouldInject = queue.length === 0;
+      queue.push(onBridgeReady);
+      if (shouldInject) target.inject.postMessage(null);
+    } catch {
+      finish(new AppInitError("bridge_injection_failed", "无法请求注入 iOS 原生桥。"));
+    }
+  });
 }
 
 function readAppInitUser(bridge) {
@@ -141,20 +207,27 @@ function readAppInitUser(bridge) {
   if (typeof response !== "string") {
     throw new AppInitError("invalid_response", "JSQueryInitInfo 应同步返回 JSON 字符串。");
   }
-  let user;
-  try {
-    user = JSON.parse(response)?.user;
-  } catch {
-    throw new AppInitError("invalid_json", "JSQueryInitInfo 返回的内容无法解析为 JSON。");
+  return parseAppInitUser(response);
+}
+
+function parseAppInitUser(response) {
+  if (typeof response === "string") {
+    try {
+      response = JSON.parse(response);
+    } catch {
+      throw new AppInitError("invalid_json", "JSQueryInitInfo 返回的内容无法解析为 JSON。");
+    }
   }
+  const user = response?.user;
   if (!user || typeof user !== "object" || Array.isArray(user)) {
     throw new AppInitError("user_missing", "JSQueryInitInfo 的返回值缺少 user 对象。");
   }
   return user;
 }
 
-function appProfile(user) {
-  const id = text(user.user_id);
+function appProfile(user, allowNumericId = false) {
+  const id = allowNumericId && Number.isSafeInteger(user.user_id) && user.user_id > 0
+    ? String(user.user_id) : text(user.user_id);
   if (!id) throw new AppInitError("user_id_missing", "user.user_id 缺失或不是有效字符串。");
   return Object.freeze({
     id,
@@ -165,21 +238,34 @@ function appProfile(user) {
 
 export function createAppUserReader(document, appBridge, readRoomToken = false) {
   const host = document.defaultView;
+  const wkRequests = new AbortController();
   let callbacks;
   let queried = false;
   let guestNotified = false;
   let profile = null;
-  let loginBridge;
+  let loginTarget;
 
   function read() {
     if (!callbacks || queried) return;
     const target = findAppInitBridge(host);
-    if (!target) return;
+    const wkTarget = !target && findWkInitTarget(host);
+    if (!target && !wkTarget) return;
 
-    loginBridge = target.bridge;
+    loginTarget = target;
     queried = true;
     host.removeEventListener("load", checkHost);
     const current = callbacks;
+    if (wkTarget) {
+      void queryWkInitInfo(host, wkTarget, wkRequests.signal).then((response) => {
+        if (callbacks !== current) return;
+        const user = parseAppInitUser(response);
+        profile = appProfile(user, true);
+        current.onUser(profile, readRoomToken ? text(user.auth_token) : undefined);
+      }).catch((error) => {
+        if (callbacks === current) current.onError(error);
+      });
+      return;
+    }
     let nextProfile;
     let roomToken;
     try {
@@ -216,29 +302,33 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
       read();
       return profile;
     },
-    getNativeBridge() {
-      return loginBridge ?? findAppInitBridge(host)?.bridge;
+    getNativeTarget() {
+      return loginTarget ?? findAppInitBridge(host);
     },
-    inspect() {
+    async inspect() {
       let target;
+      let path;
       try {
         target = findAppInitBridge(host);
-        if (!target) {
+        const wkTarget = !target && findWkInitTarget(host);
+        path = target?.path ?? (wkTarget ? wkInitBridgePath : undefined);
+        if (!target && !wkTarget) {
           if (host?.WKWebViewJavascriptBridge || host?.Android) {
             throw new AppInitError("method_missing", "App 未提供 JSQueryInitInfo 方法。");
           }
           throw new AppInitError("bridge_missing", "页面未检测到 WKWebViewJavascriptBridge 或 Android 原生桥。");
         }
-        const user = readAppInitUser(target.bridge);
-        const { id, nickname, avatarUrl } = appProfile(user);
+        const user = wkTarget
+          ? parseAppInitUser(await queryWkInitInfo(host, wkTarget, wkRequests.signal)) : readAppInitUser(target.bridge);
+        const { id, nickname, avatarUrl } = appProfile(user, Boolean(wkTarget));
         return {
-          ok: true, bridge: target.path, id, nickname,
+          ok: true, bridge: path, id, nickname,
           hasAvatar: Boolean(avatarUrl),
           hasHttpCredential: Boolean(text(user.auth_token)),
         };
       } catch (error) {
         if (error instanceof AppInitError) {
-          return { ok: false, bridge: target?.path, code: error.code, message: error.message };
+          return { ok: false, bridge: path, code: error.code, message: error.message };
         }
         return { ok: false, code: "call_failed", message: "读取 App 登录桥时发生错误。" };
       }
@@ -246,11 +336,29 @@ export function createAppUserReader(document, appBridge, readRoomToken = false) 
     scanBridges() {
       return scanAppBridges(host, document.URL);
     },
+    inspectClose() {
+      const target = loginTarget ?? findAppInitBridge(host);
+      const bridges = appInitBridgeNames.map((name) => {
+        const path = `window.${name}`;
+        try {
+          const bridge = target?.path === path ? target.bridge : host?.[name];
+          const close = bridge?.close;
+          return {
+            path, present: bridge != null, closeType: typeof close,
+            jsFunctionLength: typeof close === "function" ? close.length : undefined,
+          };
+        } catch {
+          return { path, closeType: "unreadable" };
+        }
+      });
+      return { selectedBridge: target?.path ?? null, bridges };
+    },
     destroy() {
+      wkRequests.abort();
       host?.removeEventListener("load", checkHost);
       callbacks = undefined;
       profile = null;
-      loginBridge = undefined;
+      loginTarget = undefined;
     },
   };
 }

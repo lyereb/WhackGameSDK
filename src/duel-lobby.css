@@ -94,9 +94,12 @@
   --duel-window-icon: url("./assets/duel/exit.png");
 }
 
-.whack-duel-log-button {
+.whack-duel-toolbar > .whack-duel-log-button {
   grid-area: 2 / 2;
   justify-self: end;
+}
+
+.whack-duel-log-button {
   padding: 0.4rem 0.7rem;
   border: 1px solid #9eacbc;
   border-radius: 1rem;

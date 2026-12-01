@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.21.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.29.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -78,11 +78,15 @@ SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Beare
 向 `POST /games/room/result` 提交 `completed=true` 和 `scores`。提交失败会在等待页显示错误并允许重试。
 等待页展示本人成绩，最终成绩和胜负来自 WIM 的 `whackgroup:game_pk_result` 广播。
 
-大厅右上角的「调试」显示 SDK 房间 HTTP 请求与响应、传输层连接状态以及收发消息。WIM 日志按连接尝试编号，记录地址、握手、入房阶段、耗时、失败信息和浏览器提供的关闭码、关闭原因及是否正常关闭。「重新连接」在连接支持重试时显示在这个面板。日志保存在当前页面内存中，最多保留 100 条，可以在面板中清空。连接地址只显示主机和路径，登录令牌和密码等字段会隐藏。`sdk.config.json` 的 `debugEnabled` 控制入口，省略时默认开启，配置加载失败时入口关闭。
+大厅和三种结算页右上角的「调试」共用同一个面板，显示 SDK 房间 HTTP 请求与响应、传输层连接状态以及收发消息。WIM 日志按连接尝试编号，记录地址、握手、入房阶段、耗时、失败信息和浏览器提供的关闭码、关闭原因及是否正常关闭。「重新连接」在连接支持重试时显示在这个面板。日志保存在当前页面内存中，最多保留 100 条，可以在面板中清空。连接地址只显示主机和路径，登录令牌和密码等字段会隐藏。`sdk.config.json` 的 `debugEnabled` 控制入口，省略时默认开启，配置加载失败时入口关闭。
 
 房间 HTTP 日志包含请求编号、地址、方法、请求头、表单参数、编码后的请求体，以及对应的响应状态、响应头和响应内容。网络错误和取消也会记录。请求编号用于配对并发请求和响应；单条内容超过 100,000 个字符时会标记截断。
 
 在调试面板里点击「调用 JSQueryInitInfo」，SDK 会即时调用当前 WebView 的原生桥。成功时日志记录用户 ID、昵称、是否有头像，以及是否有房间 HTTP 登录凭证。失败时日志指出桥、方法或返回数据的具体问题。
+
+「检查 close」会记录 SDK 选中的桥、各桥暴露的 `close` 类型，以及关闭时会传的 `gameId` 和类型。它只读取信息，不会调用关闭方法。日志里的 `jsFunctionLength` 仅代表 JS 函数的 `length`。
+
+点游戏的关闭或退出按钮时，调试面板会记录实际调用、宿主的布尔返回值或异常消息。关闭失败后重新打开调试面板即可查看记录。
 
 点击「扫描原生桥」可在日志里对照当前页面来源、`window` 上的桥对象以及 `webkit.messageHandlers`、`chrome.webview`。结果只显示对象路径、类型和可识别的方法名，访问器会标为 `accessor`。
 
@@ -165,7 +169,7 @@ lobby: {
 }
 ```
 
-省略 `iconUrl` 时显示 SDK 的默认游戏图标。`rules` 支持换行，以纯文本显示，较长的规则可在规则栏内滚动。大厅左上角显示最小化，右上角显示关闭，调试入口位于关闭按钮下方。游戏可用 `onMinimize` 和 `onExit` 覆盖窗口操作。SDK 按钮支持按压回弹，暂不可执行的操作会通过提示说明原因。
+省略 `iconUrl` 时显示 SDK 的默认游戏图标。`rules` 支持换行，以纯文本显示，较长的规则可在规则栏内滚动。大厅左上角显示最小化，右上角显示关闭，调试入口位于关闭按钮下方。游戏可用 `onMinimize` 和 `onExit` 覆盖窗口操作。SDK 按钮支持按压回弹和简短点击音，包括大厅座位加号、弹窗、结算及调试按钮。暂不可执行的操作会通过提示说明原因。
 
 大厅通过 `onAction` 抛出本地操作意图。 `{ type: "join", slot: 0 }` 表示加入蓝方，`slot: 1` 表示加入红方。 `{ type: "ready" }` 表示切换准备状态，`{ type: "start" }` 表示申请开局。适配层取得房间状态后调用 `sdk.updateLobby(state)`。 `onAction` 可返回 Promise，等待期间会禁用席位和准备、开局按钮。开局仍由现有的 `round.start` 消息触发。
 
@@ -251,9 +255,11 @@ sdk.start();
 
 `appBridge.available` 表示当前页面检测到了原生通道，`platform` 为 `android`、`ios` 或 `null`。调用默认等待 5000 毫秒，可以通过 `createAppBridge({ timeoutMs })` 调整。失败时 Promise 拒绝，错误的 `code` 可用于区分未接入、超时、无效回复和原生返回的错误。卸载时调用 `destroy()` 清理监听并结束等待中的请求。
 
-### 读取现有 Android 桥的玩家信息
+### 读取宿主玩家信息
 
 SDK 支持 `window.WKWebViewJavascriptBridge.JSQueryInitInfo` 和 `window.Android.JSQueryInitInfo`，按上述顺序选择可用方法。在 `sdk.start()` 完成大厅和通信启动后，SDK 无参数调用该方法一次，解析同步返回的 JSON 字符串。若桥在启动时还未注入，SDK 会在页面 `load` 时再检查。调试面板使用同一选择顺序，并显示实际使用的桥。
+
+使用 [Lision WKWebViewJavascriptBridge](https://github.com/Lision/WKWebViewJavascriptBridge) 的 iOS 宿主需要在游戏的 `WKWebView` 对应的桥上注册 `JSQueryInitInfo`，并调用回调返回用户资料。SDK 会在桥尚未就绪时请求注入，然后通过 `callHandler` 异步读取，接受带 `user` 的对象或 JSON 字符串。调试面板会区分等待桥注入超时和等待宿主回调超时。
 
 ```js
 const sdk = await createGameSdkFromConfig({

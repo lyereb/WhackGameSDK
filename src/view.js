@@ -7,7 +7,7 @@ const connectionLabels = {
   closed: "服务器连接已断开",
 };
 
-export function createView(root, title, lobbyOptions, showConnection = true, trafficLog) {
+export function createView(root, title, lobbyOptions, showConnection = true, trafficLog, inspectClose) {
   const document = root.ownerDocument;
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -18,6 +18,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
   }
 
   const shell = element("section", "whack-sdk");
+  const unbindButtonSounds = bindButtonSounds(shell);
   const header = element("header", "whack-sdk-header");
   header.hidden = !showConnection;
   const status = element("span", "whack-sdk-status");
@@ -64,8 +65,12 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
   let actions;
   let settlementView;
   let iconUrl = lobbyOptions.iconUrl;
-  const lobby = createDuelLobby(element, title, lobbyOptions, (action) => actions.lobbyAction(action), trafficLog, showToast);
-  shell.append(...lobby.dialogs, restore, toast);
+  const lobby = createDuelLobby(element, title, lobbyOptions, (action) => actions.lobbyAction(action), showToast);
+  const debug = trafficLog && createDebugPanel(element, trafficLog, {
+    inspectUser: () => actions.inspectAppUser(), scanBridges: () => actions.scanBridges(), inspectClose,
+  });
+  if (debug) shell.append(debug.dialog);
+  shell.append(lobby.notice, restore, toast);
 
   return {
     mount(nextActions) {
@@ -95,8 +100,10 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     },
     showLobby() {
       settlementView = undefined;
-      if (lobby.debugConnection) lobby.debugConnection.append(header);
-      else header.remove();
+      if (debug) {
+        debug.connection.append(header);
+        lobby.toolbar.append(debug.button);
+      } else header.remove();
       screen.dataset.screen = "lobby";
       screen.replaceChildren(lobby.element);
     },
@@ -115,6 +122,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     showGame() {
       expand();
       dismissToast();
+      if (debug?.dialog.open) debug.dialog.close();
       const container = element("div", "whack-sdk-game");
       shell.prepend(header);
       screen.dataset.screen = "playing";
@@ -126,7 +134,10 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
       dismissToast();
       const oldStatus = settlementView?.element.dataset.status;
       settlementView = createDuelSettlement(element, { title, iconUrl, actions, result });
-      if (header.parentElement !== shell) shell.prepend(header);
+      if (debug) {
+        if (header.parentElement !== debug.connection) debug.connection.append(header);
+        settlementView.element.prepend(debug.button);
+      } else if (header.parentElement !== shell) shell.prepend(header);
       screen.dataset.screen = "settlement";
       screen.replaceChildren(settlementView.element);
       if (oldStatus !== result.status) shell.scrollTop = 0;
@@ -135,8 +146,85 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     setCommunitySubmission(state, message) { settlementView?.setCommunitySubmission(state, message); },
     destroy() {
       dismissToast();
+      unbindButtonSounds();
       shell.remove();
     },
+  };
+}
+
+function bindButtonSounds(shell) {
+  const host = shell.ownerDocument.defaultView;
+  const AudioContext = host?.AudioContext ?? host?.webkitAudioContext;
+  if (!AudioContext) return () => {};
+  let audio;
+
+  async function playClick(event) {
+    if (!event.isTrusted || !event.target?.closest?.("button[data-whack-button]")) return;
+    try {
+      const context = audio ??= new AudioContext();
+      if (context.state !== "running") await context.resume();
+      if (audio !== context || context.state !== "running") return;
+
+      const tone = context.createOscillator();
+      const volume = context.createGain();
+      const start = context.currentTime;
+      const end = start + 0.065;
+      tone.frequency.setValueAtTime(760, start);
+      tone.frequency.exponentialRampToValueAtTime(490, end);
+      volume.gain.setValueAtTime(0.0001, start);
+      volume.gain.exponentialRampToValueAtTime(0.065, start + 0.005);
+      volume.gain.exponentialRampToValueAtTime(0.0001, end);
+      tone.connect(volume).connect(context.destination);
+      tone.onended = () => volume.disconnect();
+      tone.start(start);
+      tone.stop(end);
+    } catch {
+      // Audio restrictions and device failures must leave button actions usable.
+    }
+  }
+
+  // Capture clicks before button handlers replace the screen or close the host WebView.
+  shell.addEventListener("click", playClick, true);
+  return () => {
+    shell.removeEventListener("click", playClick, true);
+    const context = audio;
+    audio = undefined;
+    if (context && context.state !== "closed") void context.close().catch(() => {});
+  };
+}
+
+function createDebugPanel(element, trafficLog, { inspectUser, scanBridges, inspectClose }) {
+  const dialog = element("dialog", "whack-duel-log-dialog");
+  dialog.setAttribute("aria-label", "调试");
+  const header = element("div", "whack-duel-log-header");
+  const connection = element("div", "whack-duel-debug-connection");
+  const tools = element("div", "whack-duel-debug-actions");
+  const log = element("pre", "whack-duel-log-content");
+
+  function button(className, label, onClick) {
+    const control = element("button", className, label);
+    control.type = "button";
+    control.addEventListener("click", onClick);
+    return control;
+  }
+
+  const runTool = (tool) => async () => {
+    await tool();
+    log.scrollTop = log.scrollHeight;
+  };
+  header.append(element("h2", null, "调试"), button("whack-duel-log-close", "关闭", () => dialog.close()));
+  tools.append(
+    button("whack-duel-log-close", "调用 JSQueryInitInfo", runTool(inspectUser)),
+    button("whack-duel-log-close", "扫描原生桥", runTool(scanBridges)),
+    button("whack-duel-log-close", "检查 close", runTool(inspectClose)),
+  );
+  dialog.append(header, connection, tools, element("h3", "whack-duel-log-heading", "服务器通信日志"), log,
+    button("whack-duel-log-clear", "清空日志", () => trafficLog.clear()));
+  trafficLog.subscribe((value) => { log.textContent = value || "暂无通信记录"; });
+  return {
+    dialog,
+    connection,
+    button: button("whack-duel-log-button", "调试", () => { if (!dialog.open) dialog.showModal(); }),
   };
 }
 

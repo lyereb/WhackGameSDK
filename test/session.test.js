@@ -481,6 +481,10 @@ test("community room session handles host start and guest apply/cancel against s
 
   await guest.screen.actions.lobbyAction({ type: "join", slot: 1 });
   assert.equal(guest.screen.lobby.players[1].id, "20002");
+  assert.deepEqual(
+    requests.filter(({ path }) => path === "/games/room/apply").map(({ params }) => [params.status, params.user_id]),
+    [["1", "20002"], ["0", "20002"], ["1", "20002"]],
+  );
   guest.session.destroy();
 
   // Host enters with both seats filled: cannot cancel, can start.

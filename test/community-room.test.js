@@ -19,7 +19,7 @@ test("HTTP logs show correlated request and response details while hiding creden
   const log = createTrafficLog();
   let output;
   log.subscribe((value) => { output = value; });
-  await assert.rejects(applyCommunityRoom(room, "fixture-secret", { index: 2, status: 1 }, undefined, log));
+  await assert.rejects(applyCommunityRoom(room, "fixture-secret", { index: 2, status: 1, playerId: "10002" }, undefined, log));
   assert.match(output, /HTTP 发送 #(\d+)/);
   const id = output.match(/HTTP 发送 #(\d+)/)[1];
   assert.match(output, new RegExp(`HTTP 响应 #${id}`));
@@ -196,18 +196,21 @@ test("community apply and start requests send form data and surface server error
   const origin = `http://127.0.0.1:${server.address().port}`;
   const room = readCommunityRoom(`${origin}/?group_id=10001&game_id=12&id=G_123456`);
 
-  await applyCommunityRoom(room, "fixture-token", { index: 2, status: 1 });
+  const playerId = "9007199254740993";
+  await applyCommunityRoom(room, "fixture-token", { index: 2, status: 1, playerId });
   assert.deepEqual(requests[0], {
     method: "POST",
     path: "/games/room/apply",
     authorization: "Bearer fixture-token",
     params: {
       group_id: "10001", game_id: "12", chat_room_id: "G_123456", index: "2", status: "1", is_npc: "false",
+      user_id: playerId,
     },
   });
 
-  await applyCommunityRoom(room, "fixture-token", { index: 2, status: 0 });
+  await applyCommunityRoom(room, "fixture-token", { index: 2, status: 0, playerId });
   assert.equal(requests[1].params.status, "0");
+  assert.equal(requests[1].params.user_id, playerId);
 
   payload = { code: 0, msg: "游戏正式开启", data: {} };
   await startCommunityRoom(room, "fixture-token");
@@ -221,12 +224,17 @@ test("community apply and start requests send form data and surface server error
   status = 400;
   payload = { code: 400, msg: "同一用户不能同时参加多局游戏", data: null };
   await assert.rejects(
-    applyCommunityRoom(room, "fixture-token", { index: 2, status: 1 }),
+    applyCommunityRoom(room, "fixture-token", { index: 2, status: 1, playerId }),
     /同一用户不能同时参加多局游戏/,
   );
 
   await assert.rejects(
-    applyCommunityRoom(room, "fixture-token", { index: 0, status: 1 }),
+    applyCommunityRoom(room, "fixture-token", { index: 0, status: 1, playerId }),
     /positive seat index/,
   );
+  await assert.rejects(
+    applyCommunityRoom(room, "fixture-token", { index: 2, status: 1 }),
+    /缺少有效的 App 用户 ID/,
+  );
+  assert.equal(requests.length, 4);
 });

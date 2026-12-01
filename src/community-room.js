@@ -139,10 +139,12 @@ export async function fetchCommunityRoom(room, authToken, playerId, signal, log)
   };
 }
 
-export async function applyCommunityRoom(room, authToken, { index, status, isNpc = false }, signal, log) {
+export async function applyCommunityRoom(room, authToken, { index, status, isNpc = false, playerId }, signal, log) {
   if (!Number.isInteger(index) || index < 1 || (status !== 0 && status !== 1)) {
     throw new TypeError("Community PK apply requires a positive seat index and status 0 or 1");
   }
+  const userId = decimalId(playerId);
+  if (userId === null) throw new TypeError("报名请求缺少有效的 App 用户 ID。");
   return postCommunityApi(
     room,
     "/games/room/apply",
@@ -154,6 +156,7 @@ export async function applyCommunityRoom(room, authToken, { index, status, isNpc
       index: String(index),
       status: String(status),
       is_npc: String(Boolean(isNpc)),
+      user_id: userId,
     },
     signal,
     log,

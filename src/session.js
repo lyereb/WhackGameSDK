@@ -306,7 +306,7 @@ export function createSession({
       if (!lobbyState.canJoin || (action.slot !== 0 && action.slot !== 1) || lobbyState.players[action.slot]) return;
       await runRoomRequest(
         (signal) => applyCommunityRoom(room, roomAuthToken, {
-          index: action.slot + 1, status: 1, isNpc: false,
+          index: action.slot + 1, status: 1, isNpc: false, playerId: localPlayerId,
         }, signal, trafficLog),
         "报名请求超时，请重试。",
       );
@@ -331,7 +331,7 @@ export function createSession({
       const nextStatus = lobbyState.ready ? 0 : 1;
       await runRoomRequest(
         (signal) => applyCommunityRoom(room, roomAuthToken, {
-          index: seatedSlot + 1, status: nextStatus, isNpc: false,
+          index: seatedSlot + 1, status: nextStatus, isNpc: false, playerId: localPlayerId,
         }, signal, trafficLog),
         nextStatus === 1 ? "报名请求超时，请重试。" : "取消报名请求超时，请重试。",
       );
@@ -400,20 +400,21 @@ export function createSession({
     return "";
   }
 
+  async function inspectAppUser() {
+    const result = await appUser?.inspect?.();
+    if (phase === "destroyed") return;
+    if (result) trafficLog?.write(result.ok ? "JSQueryInitInfo 调用成功" : "JSQueryInitInfo 调用失败", result);
+    if (!result?.ok) view.showToast?.(result?.message ?? "当前无法读取 App 登录信息");
+  }
+
+  function scanBridges() {
+    const result = appUser?.scanBridges?.();
+    if (result) trafficLog?.write(result.bridges.length ? "原生桥扫描结果" : "未发现原生桥对象", result);
+    if (!result?.bridges.length) view.showToast?.("未发现原生桥对象");
+  }
+
   async function lobbyAction(action) {
     if (phase !== "lobby") return;
-    if (action.type === "inspectAppUser") {
-      const result = appUser?.inspect?.();
-      if (result) trafficLog?.write(result.ok ? "JSQueryInitInfo 调用成功" : "JSQueryInitInfo 调用失败", result);
-      if (!result?.ok) view.showToast?.(result?.message ?? "当前无法读取 App 登录信息");
-      return;
-    }
-    if (action.type === "scanBridges") {
-      const result = appUser?.scanBridges?.();
-      if (result) trafficLog?.write(result.bridges.length ? "原生桥扫描结果" : "未发现原生桥对象", result);
-      if (!result?.bridges.length) view.showToast?.("未发现原生桥对象");
-      return;
-    }
     const windowAction = action.type === "minimize" || action.type === "exit";
     const useCommunityHandler = !windowAction && !lobby.onAction && Boolean(room);
     const handler = windowAction
@@ -834,7 +835,7 @@ export function createSession({
     start() {
       if (phase !== "idle") throw new Error("An SDK instance can only be started once");
       phase = "lobby";
-      view.mount({ reconnect, lobbyAction, uploadSettlement, exitSettlement,
+      view.mount({ reconnect, lobbyAction, uploadSettlement, exitSettlement, inspectAppUser, scanBridges,
         retryCommunitySubmission: room && !transport ? () => sendCommunityFinish(true) : undefined,
       });
       view.showLobby();

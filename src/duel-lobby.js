@@ -1,9 +1,7 @@
 import { createGameIcon } from "./duel-brand.js";
 import { normalizeLobbyState } from "./duel-state.js";
 
-export function createDuelLobby(element, title, options, dispatch, trafficLog, showToast) {
-  const dialogs = [];
-  let debugConnection;
+export function createDuelLobby(element, title, options, dispatch, showToast) {
   function activate(control, action) {
     const reason = control.dataset.unavailableReason;
     if (reason) showToast?.(reason);
@@ -31,35 +29,6 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog, s
   const exit = button("whack-duel-window whack-duel-exit", undefined, { type: "exit" });
   exit.setAttribute("aria-label", "关闭游戏");
   toolbar.append(minimize, exit);
-  if (trafficLog) {
-    const logButton = element("button", "whack-duel-log-button", "调试");
-    logButton.type = "button";
-    const dialog = element("dialog", "whack-duel-log-dialog");
-    dialog.setAttribute("aria-label", "调试");
-    const header = element("div", "whack-duel-log-header");
-    const heading = element("h2", null, "调试");
-    const close = element("button", "whack-duel-log-close", "关闭");
-    close.type = "button";
-    close.addEventListener("click", () => dialog.close());
-    header.append(heading, close);
-    debugConnection = element("div", "whack-duel-debug-connection");
-    const log = element("pre", "whack-duel-log-content");
-    const tools = element("div", "whack-duel-debug-actions");
-    const inspect = button("whack-duel-log-close", "调用 JSQueryInitInfo", { type: "inspectAppUser" });
-    const scan = button("whack-duel-log-close", "扫描原生桥", { type: "scanBridges" });
-    inspect.addEventListener("click", () => { log.scrollTop = log.scrollHeight; });
-    scan.addEventListener("click", () => { log.scrollTop = log.scrollHeight; });
-    tools.append(inspect, scan);
-    const logHeading = element("h3", "whack-duel-log-heading", "服务器通信日志");
-    const clear = element("button", "whack-duel-log-clear", "清空日志");
-    clear.type = "button";
-    clear.addEventListener("click", () => trafficLog.clear());
-    dialog.append(header, debugConnection, tools, logHeading, log, clear);
-    trafficLog.subscribe((value) => { log.textContent = value || "暂无通信记录"; });
-    logButton.addEventListener("click", () => { if (!dialog.open) dialog.showModal(); });
-    toolbar.append(logButton);
-    dialogs.push(dialog);
-  }
   lobby.prepend(toolbar);
 
   const hero = element("div", "whack-duel-hero");
@@ -154,7 +123,6 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog, s
   });
   content.append(noticeHeading, closeNotice);
   notice.append(content);
-  dialogs.push(notice);
 
   function showNotice(kind, label) {
     notice.dataset.notice = kind;
@@ -245,8 +213,8 @@ export function createDuelLobby(element, title, options, dispatch, trafficLog, s
   renderPlayers();
   return {
     element: lobby,
-    debugConnection,
-    dialogs,
+    toolbar,
+    notice,
     updateBranding({ title: nextTitle, iconUrl, rules: nextRules }) {
       if (nextTitle) heading.textContent = nextTitle;
       if (iconUrl) icon.src = iconUrl;

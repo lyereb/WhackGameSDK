@@ -84,7 +84,6 @@ test("community duel lobby distinguishes host and guest controls, host badge, an
     "猜猜乐",
     { communityRoom: true },
     (action) => dispatched.push(action),
-    undefined,
     (message) => toasts.push(message),
   );
 
