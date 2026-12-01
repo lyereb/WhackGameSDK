@@ -175,7 +175,7 @@ test("community session connects to WIM after room info, syncs live events, reco
           players,
           game_info: { game_name: "猜猜乐" },
           game_rule: "规则",
-          result_rules: [{ rule_code: "FASTEST_COMPLETION_TIME", priority_weight: 1, result_direction: 1 }],
+          result_rules: [{ rule_code: "TIME", priority_weight: 1, result_direction: 1 }],
         },
       }));
     }
@@ -326,16 +326,11 @@ test("community session connects to WIM after room info, syncs live events, reco
         content: JSON.stringify({
           event: "whackgroup:game_pk_result",
           data: JSON.stringify({
-            group_id: 10001,
-            game_id: 12,
-            chat_room_id: "G_123456",
             status: 250,
-            forced: false,
             winner_user_ids: [20001],
-            result_rules: [{ rule_code: "FASTEST_COMPLETION_TIME", priority_weight: 1, result_direction: 1 }],
             players: [
-              { user_id: 20001, scores: [{ user_id: 20001, type: "FASTEST_COMPLETION_TIME", score: 12500 }] },
-              { user_id: 20002, scores: [{ user_id: 20002, type: "FASTEST_COMPLETION_TIME", score: 13800 }] },
+              { user_id: 20001, scores: [{ user_id: 20001, type: "TIME", score: 12500 }] },
+              { user_id: 20002, scores: [{ user_id: 20002, type: "TIME", score: 13800 }] },
             ],
           }),
         }),
@@ -560,9 +555,14 @@ test("community PK syncs seats and scores and updates a partial WIM result when 
     ],
   };
   broadcastEvent("whackgroup:game_pk_result", roomResult, "G_OTHER");
-  for (const mismatchedId of [{ group_id: 2 }, { game_id: 13 }, { chat_room_id: "G_OTHER" }]) {
-    broadcastEvent("whackgroup:game_pk_result", { ...roomResult, ...mismatchedId });
-  }
+  broadcastEvent("whackgroup:game_pk_result", {
+    group_id: 10001,
+    game_id: 12,
+    chat_room_id: "G_123456",
+    status: 250,
+    winner_user_ids: [20001],
+    member_scores: [{ user_id: 20001, type: "DISTANCE", score: 650 }],
+  });
   assert.equal(host.screen.settlement.status, "waiting");
   assert.equal(guest.screen.settlement.status, "waiting");
   broadcastEvent("whackgroup:game_pk_result", roomResult);

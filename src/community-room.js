@@ -324,18 +324,8 @@ export function matchesCommunityRoomEvent(room, eventData) {
     eventData.chat_room_id === room.chatRoomId;
 }
 
-export function matchesCommunityResultEvent(room, data, messageRoomId) {
-  if (!room || messageRoomId !== room.chatRoomId || !data || typeof data !== "object" || Array.isArray(data)) return false;
-  const { group_id = room.groupId, game_id = room.gameId, chat_room_id = messageRoomId } = data;
-  return matchesCommunityRoomEvent(room, { group_id, game_id, chat_room_id });
-}
-
-export function communitySettlementFromResult(resultData, round, roomRules) {
-  const status = resultData?.status;
-  const resultPlayers = Array.isArray(resultData?.players) ? resultData.players : [];
-  const memberScores = Array.isArray(resultData?.member_scores) ? resultData.member_scores : [];
-  const hasScores = resultPlayers.some((p) => Array.isArray(p?.scores) && p.scores.length > 0) ||
-    memberScores.length > 0;
+export function communitySettlementFromResult({ status, players: resultPlayers, winner_user_ids: winnerUserIds }, round, roomRules) {
+  const hasScores = resultPlayers.some((player) => Array.isArray(player?.scores) && player.scores.length > 0);
   if ((status === 254 || status === 255) && !hasScores) {
     return {
       status: "closed",
@@ -345,7 +335,7 @@ export function communitySettlementFromResult(resultData, round, roomRules) {
     };
   }
 
-  const rule = primaryResultRule(resultData?.result_rules) ?? primaryResultRule(roomRules);
+  const rule = primaryResultRule(roomRules);
   const primaryCode = rule?.rule_code;
   const resultBySlot = round.players.map((player) => player
     ? resultPlayers.find((entry) => decimalId(entry?.user_id) === player.id)
@@ -358,23 +348,12 @@ export function communitySettlementFromResult(resultData, round, roomRules) {
     return { ...player, name: name || player.name, avatarUrl: avatarUrl || player.avatarUrl };
   });
 
-  function scoreFor(player, slot) {
-    if (!player) return undefined;
-    const entry = resultBySlot[slot];
-    const list = Array.isArray(entry?.scores) && entry.scores.length > 0
-      ? entry.scores
-      : memberScores.filter((item) => decimalId(item?.user_id) === player.id);
-    const match = primaryCode ? list.find((item) => item?.type === primaryCode) : undefined;
-    const matched = match ?? (!standardResultCodes.has(primaryCode) || (list.length === 1 && list[0]?.type == null)
-      ? list[0] : undefined);
-    return Number.isFinite(matched?.score) || typeof matched?.score === "string" ? matched.score : undefined;
-  }
-
-  const winners = new Set(
-    Array.isArray(resultData?.winner_user_ids)
-      ? resultData.winner_user_ids.map((id) => decimalId(id)).filter(Boolean)
-      : [],
-  );
+  const scores = resultBySlot.map((entry) => {
+    if (!primaryCode || !Array.isArray(entry?.scores)) return undefined;
+    const score = entry.scores.find((item) => item?.type === primaryCode)?.score;
+    return isResultScore(primaryCode, score) ? score : undefined;
+  });
+  const winners = new Set(winnerUserIds.map((id) => decimalId(id)).filter(Boolean));
   const slot0Won = Boolean(players[0] && winners.has(players[0].id));
   const slot1Won = Boolean(players[1] && winners.has(players[1].id));
   const winnerSlot = slot0Won && !slot1Won ? 0 : (slot1Won && !slot0Won ? 1 : null);
@@ -383,7 +362,7 @@ export function communitySettlementFromResult(resultData, round, roomRules) {
     status: "finished",
     players,
     localSlot: round.localSlot,
-    scores: players.map(scoreFor),
+    scores,
     scoreRuleCode: primaryCode,
     scoreUnit: resultRuleUnit(rule),
     winnerSlot,

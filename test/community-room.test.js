@@ -78,10 +78,11 @@ test("settlement only formats scores that belong to the configured standard rule
   const round = { players: [{ id: "101" }, { id: "102" }], localSlot: 0 };
   const rules = [{ rule_code: RESULT_RULE_CODES.TIME }];
   const result = communitySettlementFromResult({
-    member_scores: [
-      { user_id: 101, type: RESULT_RULE_CODES.SCORE, score: 980 },
-      { user_id: 101, type: RESULT_RULE_CODES.TIME, score: 65000 },
-      { user_id: 102, type: RESULT_RULE_CODES.DISTANCE, score: 65000 },
+    status: 250,
+    winner_user_ids: [101],
+    players: [
+      { user_id: 101, scores: [{ type: RESULT_RULE_CODES.SCORE, score: 980 }, { type: RESULT_RULE_CODES.TIME, score: 65000 }] },
+      { user_id: 102, scores: [{ type: RESULT_RULE_CODES.DISTANCE, score: 65000 }, { score: 14000 }] },
     ],
   }, round, rules);
   assert.equal(result.scoreRuleCode, RESULT_RULE_CODES.TIME);
