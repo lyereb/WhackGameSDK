@@ -147,8 +147,12 @@ export function createSession({
         roomInfo = { ...roomInfo, status: Number.isInteger(data.status) ? data.status : 250 };
         updateLobby(communityLobbyState(roomInfo, localPlayerId));
       }
-      if (phase === "playing" || phase === "waiting") {
-        applySettlement(communitySettlementFromResult(data, round, roomInfo?.result_rules));
+      const incompleteResult = phase === "result" && round.settlement?.status === "finished" &&
+        round.settlement.scores.includes(undefined);
+      if (phase === "playing" || phase === "waiting" || incompleteResult) {
+        const next = communitySettlementFromResult(data, round, roomInfo?.result_rules);
+        if (!incompleteResult) applySettlement(next);
+        else if (next.status === "finished" && !next.scores.includes(undefined)) showSettlement(next);
       }
       return;
     }

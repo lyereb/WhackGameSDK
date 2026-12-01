@@ -344,7 +344,7 @@ export function communitySettlementFromResult(resultData, round, roomRules) {
   const primaryCode = rule?.rule_code;
 
   function scoreFor(player) {
-    if (!player) return "—";
+    if (!player) return undefined;
     const entry = resultPlayers.find((item) => decimalId(item?.user_id) === player.id);
     const list = Array.isArray(entry?.scores) && entry.scores.length > 0
       ? entry.scores
@@ -352,7 +352,7 @@ export function communitySettlementFromResult(resultData, round, roomRules) {
     const match = primaryCode ? list.find((item) => item?.type === primaryCode) : undefined;
     const matched = match ?? (!standardResultCodes.has(primaryCode) || (list.length === 1 && list[0]?.type == null)
       ? list[0] : undefined);
-    return Number.isFinite(matched?.score) || typeof matched?.score === "string" ? matched.score : "—";
+    return Number.isFinite(matched?.score) || typeof matched?.score === "string" ? matched.score : undefined;
   }
 
   const winners = new Set(

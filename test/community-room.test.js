@@ -85,7 +85,7 @@ test("settlement only formats scores that belong to the configured standard rule
     ],
   }, round, rules);
   assert.equal(result.scoreRuleCode, RESULT_RULE_CODES.TIME);
-  assert.deepEqual(result.scores, [65000, "—"]);
+  assert.deepEqual(result.scores, [65000, undefined]);
   assert.equal(formatResultScore(result.scores[0], result.scoreRuleCode, result.scoreUnit), "01:05");
 });
 

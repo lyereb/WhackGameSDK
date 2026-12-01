@@ -361,12 +361,13 @@ test("community session connects to WIM after room info, syncs live events, reco
   session.destroy();
 });
 
-test("community PK syncs seats and start, submits each player's score, and displays the WIM result", async (t) => {
+test("community PK syncs seats and scores and updates a partial WIM result when both scores arrive", async (t) => {
   const { FakeWebSocket, sockets } = createFakeWebSocketClass();
   const requests = [];
   let players = [{ index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } }];
   let roomStatus = 1;
-  const rule = { rule_code: "MAX_SCORE", priority_weight: 1, result_direction: 2, rule_config: '{"unit":"米"}' };
+  const rule = { rule_code: "DISTANCE", priority_weight: 1, result_direction: 2, rule_config: '{"unit":"centimeter"}' };
+  const resultRoom = { group_id: 10001, game_id: 12, chat_room_id: "G_123456", status: 250, forced: false };
   const submitted = new Map();
   let failFirstSubmission = true;
 
@@ -441,13 +442,6 @@ test("community PK syncs seats and start, submits each player's score, and displ
       const scores = JSON.parse(params.scores);
       submitted.set(userId, scores[0].score);
       response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ code: 0, data: { winner_user_ids: [] } }));
-      if (submitted.size === 2) {
-        broadcastEvent("whackgroup:game_pk_result", {
-          group_id: 10001, game_id: 12, chat_room_id: "G_123456", status: 250,
-          winner_user_ids: [20002],
-          member_scores: [...submitted].map(([id, score]) => ({ user_id: id, type: "MAX_SCORE", score })),
-        });
-      }
       return;
     }
     response.writeHead(404).end();
@@ -548,16 +542,39 @@ test("community PK syncs seats and start, submits each player's score, and displ
   // No redundant /games/room/info calls were made while WIM was joined.
   assert.equal(requests.filter((r) => r.path === "/games/room/info").length, 3);
 
-  assert.equal(host.started[0].finish({ scores: [{ type: "MAX_SCORE", score: 650 }] }), true);
-  assert.equal(host.started[0].finish({ scores: [{ type: "MAX_SCORE", score: 900 }] }), false);
+  assert.equal(host.started[0].finish({ scores: [{ type: "DISTANCE", score: 650 }] }), true);
+  assert.equal(host.started[0].finish({ scores: [{ type: "DISTANCE", score: 900 }] }), false);
   assert.equal(host.screen.settlement.scores[0], 650);
   assert.equal(host.screen.settlement.scoreUnit, "米");
   await tWait(() => host.screen.submission.state === "failed");
   assert.equal(host.screen.submission.message, "稍后再试");
   await host.screen.actions.retryCommunitySubmission();
   assert.equal(host.screen.settlement.status, "waiting");
-  assert.equal(guest.started[0].finish({ scores: [{ type: "MAX_SCORE", score: 720 }] }), true);
-  await tWait(() => guest.screen.settlement.status === "finished");
+  assert.equal(guest.started[0].finish({ scores: [{ type: "DISTANCE", score: 720 }] }), true);
+  await tWait(() => submitted.size === 2);
+  const roomResult = {
+    ...resultRoom,
+    winner_user_ids: [20001],
+    players: [
+      { user_id: 20001, scores: [{ type: "DISTANCE", score: submitted.get(20001) }] },
+      { user_id: 20002, scores: [] },
+    ],
+  };
+  broadcastEvent("whackgroup:game_pk_result", roomResult);
+  for (const client of [host, guest]) {
+    assert.equal(client.screen.settlement.status, "finished");
+    assert.deepEqual(client.screen.settlement.scores, [650, undefined]);
+    assert.equal(client.screen.settlement.winnerSlot, 0);
+  }
+  broadcastEvent("whackgroup:game_pk_result", {
+    ...roomResult,
+    winner_user_ids: [20002],
+    players: [
+      roomResult.players[0],
+      { user_id: 20002, scores: [{ type: "DISTANCE", score: submitted.get(20002) }] },
+    ],
+  });
+  broadcastEvent("whackgroup:game_pk_result", roomResult);
   for (const client of [host, guest]) {
     assert.deepEqual(client.screen.settlement.scores, [650, 720]);
     assert.equal(client.screen.settlement.winnerSlot, 1);
@@ -582,7 +599,7 @@ test("community PK syncs seats and start, submits each player's score, and displ
     userId, ...params, scores: JSON.parse(params.scores),
   })), [650, 650, 720].map((score) => ({
     userId: score === 720 ? 20002 : 20001, group_id: "10001", game_id: "12", chat_room_id: "G_123456",
-    completed: "true", scores: [{ type: "MAX_SCORE", score }],
+    completed: "true", scores: [{ type: "DISTANCE", score }],
   })));
 
   host.session.destroy();
