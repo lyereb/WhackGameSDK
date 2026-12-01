@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.29.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.30.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -210,7 +210,7 @@ sdk.updateLobby({
 - 双方结束后传 `{ status: "finished", scores: ["1,280", "1,060"], winnerSlot: 0 }`。双方使用同一个结算页面。可选的 `winnerSlot` 为 `0` 或 `1` 时显示胜负角标，为 `null` 或省略时使用普通卡片。分数支持字符串或有限数字，按服务端给出的内容直接展示。
 - 服务端确认本局结果不可获取时传 `{ status: "closed" }`。页面显示「服务器已关闭」，保留玩家头像与 ID，只提供退出操作。临时 WebSocket 断开沿用原有重连流程。
 
-在创建 SDK 时可配置 `settlement.onUpload({ gameId, roundId, playerId, score, status })` 对接排行榜。等待与最终状态都可以上传已经返回的本人分数。回调可返回 Promise，成功后显示「已上传」，失败后可重试。可选的 `settlement.onExit({ gameId, roundId, status })` 在离开本局后通知宿主。
+结算页默认隐藏「上传排行榜」。创建 SDK 时配置 `settlement.onUpload({ gameId, roundId, playerId, score, status })` 可以接入排行榜并显示按钮。回调可返回 Promise，成功后显示「已上传」，失败后可重试。可选的 `settlement.onExit({ gameId, roundId, status })` 在离开本局后通知宿主。
 
 ## 在原生 App 的 WebView 中接入
 

@@ -92,7 +92,7 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
   }
   if (status !== "waiting") deck.append(playerCard(1 - localSlot));
 
-  const upload = status === "closed" || summary ? null
+  const upload = status === "closed" || summary || !actions.uploadSettlement ? null
     : button("whack-settlement-button whack-settlement-upload", uploadLabels.unavailable, actions.uploadSettlement);
   const retry = status === "waiting" && actions.retryCommunitySubmission
     ? button("whack-settlement-button whack-settlement-upload", "重试提交", actions.retryCommunitySubmission)

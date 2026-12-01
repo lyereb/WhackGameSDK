@@ -577,7 +577,7 @@ export function createSession({
     const state = current?.settlement && current.settlement.status !== "closed" ? uploadStatus(current) : "unavailable";
     if (state !== "ready") {
       view.showToast?.(state === "uploading" ? "正在上传成绩，请稍候" : state === "uploaded" ? "成绩已上传" :
-        !settlement.onUpload ? "当前游戏未接入排行榜" : "成绩尚未就绪");
+        "成绩尚未就绪");
       return;
     }
     const { players, localSlot, scores, status } = current.settlement;
@@ -835,7 +835,8 @@ export function createSession({
     start() {
       if (phase !== "idle") throw new Error("An SDK instance can only be started once");
       phase = "lobby";
-      view.mount({ reconnect, lobbyAction, uploadSettlement, exitSettlement, inspectAppUser, scanBridges,
+      view.mount({ reconnect, lobbyAction, exitSettlement, inspectAppUser, scanBridges,
+        uploadSettlement: settlement.onUpload ? uploadSettlement : undefined,
         retryCommunitySubmission: room && !transport ? () => sendCommunityFinish(true) : undefined,
       });
       view.showLobby();
