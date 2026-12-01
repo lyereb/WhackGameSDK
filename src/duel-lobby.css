@@ -151,7 +151,22 @@
   border-radius: 6px;
   background: #71849b;
 }
-.whack-duel-log-close, .whack-duel-log-clear {
+.whack-duel-log-footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.whack-duel-log-copy-field {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.whack-duel-log-close, .whack-duel-log-copy, .whack-duel-log-clear {
   padding: 0.5rem 0.75rem;
   border: 1px solid #9eacbc;
   border-radius: 0.5rem;

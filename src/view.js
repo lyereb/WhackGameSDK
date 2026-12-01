@@ -67,7 +67,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
   let iconUrl = lobbyOptions.iconUrl;
   const lobby = createDuelLobby(element, title, lobbyOptions, (action) => actions.lobbyAction(action), showToast);
   const debug = trafficLog && createDebugPanel(element, trafficLog, {
-    inspectUser: () => actions.inspectAppUser(), scanBridges: () => actions.scanBridges(), inspectClose,
+    inspectUser: () => actions.inspectAppUser(), scanBridges: () => actions.scanBridges(), inspectClose, showToast,
   });
   if (debug) shell.append(debug.dialog);
   shell.append(lobby.notice, restore, toast);
@@ -193,13 +193,47 @@ function bindButtonSounds(shell) {
   };
 }
 
-function createDebugPanel(element, trafficLog, { inspectUser, scanBridges, inspectClose }) {
+async function copyLogText(dialog, value) {
+  const document = dialog.ownerDocument;
+  try {
+    const clipboard = document.defaultView?.navigator.clipboard;
+    if (clipboard?.writeText) {
+      await clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // Some App WebViews restrict the Clipboard API and still support selection-based copying.
+  }
+
+  if (!dialog.open || typeof document.execCommand !== "function") return false;
+  const previousFocus = document.activeElement;
+  const selection = document.createElement("textarea");
+  selection.className = "whack-duel-log-copy-field";
+  selection.readOnly = true;
+  selection.value = value;
+  dialog.append(selection);
+  try {
+    selection.focus({ preventScroll: true });
+    selection.select();
+    selection.setSelectionRange(0, value.length);
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    selection.remove();
+    previousFocus?.focus?.({ preventScroll: true });
+  }
+}
+
+function createDebugPanel(element, trafficLog, { inspectUser, scanBridges, inspectClose, showToast }) {
   const dialog = element("dialog", "whack-duel-log-dialog");
   dialog.setAttribute("aria-label", "调试");
   const header = element("div", "whack-duel-log-header");
   const connection = element("div", "whack-duel-debug-connection");
   const tools = element("div", "whack-duel-debug-actions");
   const log = element("pre", "whack-duel-log-content");
+  const footer = element("div", "whack-duel-log-footer");
+  let logText = "";
 
   function button(className, label, onClick) {
     const control = element("button", className, label);
@@ -218,9 +252,22 @@ function createDebugPanel(element, trafficLog, { inspectUser, scanBridges, inspe
     button("whack-duel-log-close", "扫描原生桥", runTool(scanBridges)),
     button("whack-duel-log-close", "检查 close", runTool(inspectClose)),
   );
-  dialog.append(header, connection, tools, element("h3", "whack-duel-log-heading", "服务器通信日志"), log,
-    button("whack-duel-log-clear", "清空日志", () => trafficLog.clear()));
-  trafficLog.subscribe((value) => { log.textContent = value || "暂无通信记录"; });
+  footer.append(
+    button("whack-duel-log-copy", "复制日志", async () => {
+      if (!logText) {
+        showToast("暂无日志可复制");
+        return;
+      }
+      const copied = await copyLogText(dialog, logText);
+      if (dialog.open) showToast(copied ? "日志已复制" : "复制失败，请重试");
+    }),
+    button("whack-duel-log-clear", "清空日志", () => trafficLog.clear()),
+  );
+  dialog.append(header, connection, tools, element("h3", "whack-duel-log-heading", "服务器通信日志"), log, footer);
+  trafficLog.subscribe((value) => {
+    logText = value;
+    log.textContent = logText || "暂无通信记录";
+  });
   return {
     dialog,
     connection,
