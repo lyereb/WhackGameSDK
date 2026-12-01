@@ -1,6 +1,9 @@
 const maxId = 9_223_372_036_854_775_807n;
 let nextHttpRequestId = 0;
 
+export const RESULT_RULE_CODES = Object.freeze({ DISTANCE: "DISTANCE", SCORE: "SCORE", TIME: "TIME" });
+const standardResultCodes = new Set(Object.values(RESULT_RULE_CODES));
+
 export class RoomConnectionError extends Error {}
 export class RoomNotFoundError extends Error {}
 
@@ -190,6 +193,11 @@ export async function startCommunityRoom(room, authToken, signal, log) {
   );
 }
 
+function isResultScore(type, score) {
+  if (!standardResultCodes.has(type)) return Number.isFinite(score);
+  return Number.isSafeInteger(score) && (type === RESULT_RULE_CODES.SCORE || score >= 0);
+}
+
 export async function submitCommunityResult(room, authToken, rules, scores, signal, log) {
   if (!Array.isArray(rules) || rules.length === 0) {
     throw new Error("房间未返回结算规则，暂时无法提交成绩。");
@@ -199,7 +207,7 @@ export async function submitCommunityResult(room, authToken, rules, scores, sign
     throw new Error("房间返回的成绩指标无效。");
   }
   if (!Array.isArray(scores) || scores.length !== types.size ||
-      scores.some((item) => !types.delete(item?.type) || !Number.isFinite(item.score))) {
+      scores.some((item) => !types.delete(item?.type) || !isResultScore(item.type, item.score))) {
     throw new Error("游戏成绩必须为房间的每项结算规则提供一个有效数值。");
   }
   return postCommunityApi(
@@ -232,12 +240,29 @@ export function primaryResultRule(rules) {
 }
 
 export function resultRuleUnit(rule) {
+  if (rule?.rule_code === RESULT_RULE_CODES.DISTANCE) return "米";
+  if (standardResultCodes.has(rule?.rule_code)) return undefined;
   try {
     const unit = JSON.parse(rule?.rule_config)?.unit;
     return typeof unit === "string" && unit.trim() ? unit.trim() : undefined;
   } catch {
     return undefined;
   }
+}
+
+export function formatResultScore(value, ruleCode, unit) {
+  if (value == null) return "—";
+  if (!standardResultCodes.has(ruleCode)) return Number.isFinite(value) && unit ? `${value} ${unit}` : value;
+
+  const score = typeof value === "string" && /^-?\d+$/.test(value.trim()) ? Number(value) : value;
+  if (!isResultScore(ruleCode, score)) return "—";
+  if (ruleCode === RESULT_RULE_CODES.DISTANCE) return `${score / 100} 米`;
+  if (ruleCode === RESULT_RULE_CODES.TIME) {
+    const seconds = Math.floor(score / 1000);
+    const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
+    return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+  }
+  return String(score);
 }
 
 export function resolveCommunityWsUrl(room, wsUrl, pageUrl) {
@@ -324,7 +349,9 @@ export function communitySettlementFromResult(resultData, round, roomRules) {
     const list = Array.isArray(entry?.scores) && entry.scores.length > 0
       ? entry.scores
       : memberScores.filter((item) => decimalId(item?.user_id) === player.id);
-    const matched = (primaryCode ? list.find((item) => item?.type === primaryCode) : undefined) ?? list[0];
+    const match = primaryCode ? list.find((item) => item?.type === primaryCode) : undefined;
+    const matched = match ?? (!standardResultCodes.has(primaryCode) || (list.length === 1 && list[0]?.type == null)
+      ? list[0] : undefined);
     return Number.isFinite(matched?.score) || typeof matched?.score === "string" ? matched.score : "—";
   }
 
@@ -342,6 +369,7 @@ export function communitySettlementFromResult(resultData, round, roomRules) {
     players,
     localSlot: round.localSlot,
     scores: [scoreFor(players[0]), scoreFor(players[1])],
+    scoreRuleCode: primaryCode,
     scoreUnit: resultRuleUnit(rule),
     winnerSlot,
   };

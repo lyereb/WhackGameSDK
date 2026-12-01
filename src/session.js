@@ -535,7 +535,7 @@ export function createSession({
       const rule = primaryResultRule(rules);
       const scores = [undefined, undefined];
       scores[current.localSlot] = pending.scores.find((item) => item.type === rule?.rule_code)?.score;
-      showSettlement({ ...current.settlement, scores, scoreUnit: resultRuleUnit(rule) });
+      showSettlement({ ...current.settlement, scores, scoreRuleCode: rule?.rule_code, scoreUnit: resultRuleUnit(rule) });
     } catch (error) {
       if (!waiting()) return;
       const message = request.signal.aborted ? "成绩提交超时，请重试。" : error?.message ?? "成绩提交失败。";
@@ -627,7 +627,8 @@ export function createSession({
       const scores = [undefined, undefined];
       if (Number.isFinite(score)) scores[round.localSlot] = score;
       showSettlement({
-        status: "waiting", players: round.players, localSlot: round.localSlot, scores, scoreUnit: resultRuleUnit(rule),
+        status: "waiting", players: round.players, localSlot: round.localSlot, scores,
+        scoreRuleCode: rule?.rule_code, scoreUnit: resultRuleUnit(rule),
       });
       if (communityFinish) void sendCommunityFinish();
       else sendFinish();

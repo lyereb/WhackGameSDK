@@ -6,6 +6,7 @@ import { createTrafficLog } from "./traffic-log.js";
 
 export { createWebSocketTransport } from "./websocket.js";
 export { createAppBridge } from "./app-bridge.js";
+export { RESULT_RULE_CODES } from "./community-room.js";
 
 function requireRoot(root) {
   if (!root || root.nodeType !== 1) {

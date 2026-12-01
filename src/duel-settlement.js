@@ -1,4 +1,5 @@
 import { createGameIcon } from "./duel-brand.js";
+import { formatResultScore } from "./community-room.js";
 
 const headings = {
   waiting: "等待对战结果",
@@ -14,7 +15,7 @@ const uploadLabels = {
 };
 
 export function createDuelSettlement(element, { title, iconUrl, actions, result }) {
-  const { status, players, localSlot, scores, winnerSlot, summary, scoreUnit } = result;
+  const { status, players, localSlot, scores, winnerSlot, summary, scoreRuleCode, scoreUnit } = result;
   const panel = element("section", "whack-settlement");
   panel.dataset.status = status;
   const body = element("div", "whack-settlement-body");
@@ -60,10 +61,9 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
     card.append(portrait, element("p", "whack-settlement-player-id", player?.name || player?.id || "玩家身份未知"));
     if (status !== "closed" && !summary) {
       const score = element("dl", "whack-settlement-score");
-      const value = scores[slot];
       score.append(
         element("dt", null, slot === localSlot ? "你的得分" : "对手得分"),
-        element("dd", null, Number.isFinite(value) && scoreUnit ? `${value} ${scoreUnit}` : value ?? "—"),
+        element("dd", null, formatResultScore(scores[slot], scoreRuleCode, scoreUnit)),
       );
       card.append(score);
     }

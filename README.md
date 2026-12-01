@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.31.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.32.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -73,8 +73,13 @@ SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Beare
 
 可以用 `sdk.getRoomInfo()` 读取已加载的房间数据，其中包含 `creator` 与 `result_rules`。WIM 凭证仅供连接逻辑使用，HTTP 日志会脱敏。请求失败会显示大厅提示，并通过 `onError(error, "fetchRoomInfo")` 或 `onError(error, "lobbyAction")` 上报。页面销毁会取消未完成的请求并清除房间登录凭证。
 
-社群 PK 的玩法结束时调用 `context.finish({ scores: [{ type: "MAX_SCORE", score: 920 }] })`。
-游戏需要按规则计算成绩，SDK 会核对每项 `result_rules[].rule_code` 都有对应的数值，然后使用当前玩家的 JWT
+社群 PK 在 `game.start(context)` 的 `context.payload.resultRules` 中提供本局规则。玩法结束时按规则的提交单位传给 `context.finish`，例如滑行 920 米传 `context.finish({ scores: [{ type: "DISTANCE", score: 92000 }] })`。
+
+- `RESULT_RULE_CODES.DISTANCE` 提交整数厘米，结算显示米。
+- `RESULT_RULE_CODES.TIME` 提交整数毫秒，结算按整秒显示为 `MM:SS`。
+- `RESULT_RULE_CODES.SCORE` 提交整数分，结算直接显示分数。
+
+SDK 会核对每项 `result_rules[].rule_code` 都有对应的数值，然后使用当前玩家的 JWT
 向 `POST /games/room/result` 提交 `completed=true` 和 `scores`。提交失败会在等待页显示错误并允许重试。
 等待页展示本人成绩，最终成绩和胜负来自 WIM 的 `whackgroup:game_pk_result` 广播。
 

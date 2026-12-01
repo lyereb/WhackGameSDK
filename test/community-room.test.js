@@ -4,7 +4,8 @@ import { once } from "node:events";
 import test from "node:test";
 import { createTrafficLog } from "../src/traffic-log.js";
 import {
-  applyCommunityRoom, communityLobbyState, fetchCommunityRoom, readCommunityRoom, startCommunityRoom, submitCommunityResult,
+  applyCommunityRoom, communityLobbyState, communitySettlementFromResult, fetchCommunityRoom, formatResultScore,
+  readCommunityRoom, RESULT_RULE_CODES, startCommunityRoom, submitCommunityResult,
 } from "../src/community-room.js";
 
 test("HTTP logs show correlated request and response details while hiding credentials", async (t) => {
@@ -57,6 +58,35 @@ test("community result requires every enabled numeric indicator before issuing a
   for (const incomplete of [[distance], [distance, distance], [distance, { type: "PASS_FAIL", score: "1" }]]) {
     await assert.rejects(submitCommunityResult(room, "test", rules, incomplete), /每项结算规则/);
   }
+  for (const [type, score] of [[RESULT_RULE_CODES.DISTANCE, 1.5], [RESULT_RULE_CODES.TIME, -1], [RESULT_RULE_CODES.SCORE, 4.2]]) {
+    await assert.rejects(submitCommunityResult(room, "test", [{ rule_code: type }], [{ type, score }]), /每项结算规则/);
+  }
+});
+
+test("standard result rules format raw centimeter, millisecond and integer scores", () => {
+  const { DISTANCE, TIME, SCORE } = RESULT_RULE_CODES;
+  assert.equal(formatResultScore(42000, DISTANCE), "420 米");
+  assert.equal(formatResultScore("12345", DISTANCE, "centimeter"), "123.45 米");
+  assert.equal(formatResultScore(61999, TIME, "millisecond"), "01:01");
+  assert.equal(formatResultScore(0, TIME), "00:00");
+  assert.equal(formatResultScore(980, SCORE), "980");
+  assert.equal(formatResultScore(undefined, DISTANCE), "—");
+  assert.equal(formatResultScore(420, "MAX_SCORE", "米"), "420 米");
+});
+
+test("settlement only formats scores that belong to the configured standard rule", () => {
+  const round = { players: [{ id: "101" }, { id: "102" }], localSlot: 0 };
+  const rules = [{ rule_code: RESULT_RULE_CODES.TIME }];
+  const result = communitySettlementFromResult({
+    member_scores: [
+      { user_id: 101, type: RESULT_RULE_CODES.SCORE, score: 980 },
+      { user_id: 101, type: RESULT_RULE_CODES.TIME, score: 65000 },
+      { user_id: 102, type: RESULT_RULE_CODES.DISTANCE, score: 65000 },
+    ],
+  }, round, rules);
+  assert.equal(result.scoreRuleCode, RESULT_RULE_CODES.TIME);
+  assert.deepEqual(result.scores, [65000, "—"]);
+  assert.equal(formatResultScore(result.scores[0], result.scoreRuleCode, result.scoreUnit), "01:05");
 });
 
 test("room info sends authenticated form data and maps host, guest, seats and permissions", async (t) => {
