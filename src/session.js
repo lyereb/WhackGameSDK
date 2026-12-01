@@ -40,6 +40,7 @@ export function createSession({
   let localProfile = null;
   let appUserTimer;
   let roomReleased = false;
+  let communityResultReceived = false;
   let wimClient;
   let wimHasJoined = false;
 
@@ -141,6 +142,7 @@ export function createSession({
     }
     if (event === "whackgroup:game_pk_result") {
       if (!matchesCommunityRoomEvent(room, data)) return;
+      communityResultReceived = true;
       if (roomInfo) {
         roomInfo = { ...roomInfo, status: Number.isInteger(data.status) ? data.status : 250 };
         updateLobby(communityLobbyState(roomInfo, localPlayerId));
@@ -229,7 +231,7 @@ export function createSession({
         log: trafficLog,
         onStatus(status, error) {
           if (phase === "destroyed") return;
-          if (status === "closed" && (roomReleased || wimClient?.released)) {
+          if (status === "closed" && (roomReleased || wimClient?.released || communityResultReceived)) {
             view.setConnection("closed", false);
             return;
           }
@@ -818,7 +820,7 @@ export function createSession({
       connect();
       return true;
     }
-    if (!room || roomReleased || roomRequest || disconnectedRoomCheck || !localProfile || !roomAuthToken) return false;
+    if (!room || roomReleased || communityResultReceived || roomRequest || disconnectedRoomCheck || !localProfile || !roomAuthToken) return false;
     const canRetry = wimClient ? wimClient.status === "closed" : phase === "lobby" && roomInfo?.status !== 250;
     if (!canRetry) return false;
     void loadRoom(localProfile, roomAuthToken);

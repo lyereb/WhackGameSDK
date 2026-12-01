@@ -27,7 +27,7 @@ function createFakeWebSocketClass() {
       if (this.closed) return;
       this.closed = true;
       this.readyState = FakeWebSocket.CLOSED;
-      this.dispatchEvent(new Event("close"));
+      this.dispatchEvent(Object.assign(new Event("close"), { code: 1006, reason: "", wasClean: false }));
     }
     receive(payload) {
       this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(payload) }));
@@ -462,6 +462,8 @@ test("community PK syncs seats and start, submits each player's score, and displ
   function createClient(userId, nickname) {
     const screen = {};
     const started = [];
+    const trafficLog = createTrafficLog();
+    trafficLog.subscribe((value) => { screen.diagnostics = value; });
     let appCallbacks;
     const session = createSession({
       gameId: "12",
@@ -469,6 +471,7 @@ test("community PK syncs seats and start, submits each player's score, and displ
       roomWsUrl: new URL("ws://127.0.0.1:13001/ws"),
       explicitRoomWsUrl: true,
       webSocketImpl: FakeWebSocket,
+      trafficLog,
       game: { start(context) { started.push(context); }, stop() {} },
       appUser: {
         start(callbacks) { appCallbacks = callbacks; },
@@ -477,13 +480,14 @@ test("community PK syncs seats and start, submits each player's score, and displ
       },
       view: {
         mount(actions) { screen.actions = actions; },
-        setConnection(state) { screen.connection = state; },
+        setConnection(state, canRetry) { screen.connection = state; screen.canRetry = canRetry; },
         setError() {},
         showLobby() { screen.phase = "lobby"; },
         updateLobby(state) { screen.lobby = state; },
         updateRoomBranding() {},
         setLobbyBusy(busy) { screen.lobbyBusy = busy; },
         setLobbyError(message) { screen.lobbyError = message; },
+        showConnectionFailure() { screen.connectionFailures = (screen.connectionFailures ?? 0) + 1; },
         showGame() { screen.phase = "playing"; return {}; },
         showLobbyStarted() { screen.startedNotices = (screen.startedNotices ?? 0) + 1; },
         showSettlement(result) { screen.settlement = result; },
@@ -559,6 +563,21 @@ test("community PK syncs seats and start, submits each player's score, and displ
     assert.equal(client.screen.settlement.winnerSlot, 1);
   }
   assert.equal(spectator.screen.lobby.inProgress, false);
+  await host.screen.actions.exitSettlement();
+  assert.equal(host.screen.phase, "lobby");
+  for (const [index, client] of [host, guest, spectator].entries()) {
+    const connectionFailures = client.screen.connectionFailures;
+    sockets[index].dispatchEvent(new Event("error"));
+    sockets[index].close();
+    assert.equal(client.screen.connection, "closed");
+    assert.equal(client.screen.canRetry, false);
+    assert.equal(client.screen.connectionFailures, connectionFailures);
+    assert.equal(client.screen.lobbyBusy, false);
+    assert.equal(client.session.reconnect(), false);
+    assert.match(client.screen.diagnostics, /WIM WebSocket 关闭 #1[\s\S]+"code": 1006/);
+  }
+  assert.deepEqual(guest.screen.settlement.scores, [650, 720]);
+  assert.equal(requests.filter((r) => r.path === "/games/room/info").length, 3);
   assert.deepEqual(requests.filter((r) => r.path === "/games/room/result").map(({ userId, params }) => ({
     userId, ...params, scores: JSON.parse(params.scores),
   })), [650, 650, 720].map((score) => ({
