@@ -62,6 +62,30 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     toastTimer = setTimeout(dismissToast, 2600);
   }
 
+  const countdown = element("div", "whack-sdk-countdown");
+  countdown.setAttribute("role", "status");
+  countdown.setAttribute("aria-live", "assertive");
+  countdown.setAttribute("aria-atomic", "true");
+  countdown.hidden = true;
+  function hideCountdown() {
+    countdown.hidden = true;
+    countdown.replaceChildren();
+  }
+  function showCountdown(step) {
+    expand();
+    dismissToast();
+    if (debug?.dialog.open) debug.dialog.close();
+    const stage = element("div", "whack-sdk-countdown-stage");
+    const ring = element("span", "whack-sdk-countdown-ring");
+    ring.setAttribute("aria-hidden", "true");
+    const number = element("span", "whack-sdk-countdown-number", String(step));
+    number.dataset.step = String(step);
+    const label = element("span", "whack-sdk-countdown-label", "准备开始");
+    stage.append(ring, number, label);
+    countdown.replaceChildren(stage);
+    countdown.hidden = false;
+  }
+
   let actions;
   let settlementView;
   let iconUrl = lobbyOptions.iconUrl;
@@ -70,7 +94,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     inspectUser: () => actions.inspectAppUser(), scanBridges: () => actions.scanBridges(), inspectClose, showToast,
   });
   if (debug) shell.append(debug.dialog);
-  shell.append(lobby.notice, restore, toast);
+  shell.append(lobby.notice, countdown, restore, toast);
 
   return {
     mount(nextActions) {
@@ -99,6 +123,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
       error.hidden = !message;
     },
     showLobby() {
+      hideCountdown();
       settlementView = undefined;
       if (debug) {
         debug.connection.append(header);
@@ -119,6 +144,8 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     showRoomReleased: lobby.showRoomReleased,
     showConnectionFailure: lobby.showConnectionFailure,
     clearConnectionFailure: lobby.clearConnectionFailure,
+    showCountdown,
+    hideCountdown,
     showGame() {
       expand();
       dismissToast();
@@ -130,6 +157,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
       return container;
     },
     showSettlement(result) {
+      hideCountdown();
       expand();
       dismissToast();
       const oldStatus = settlementView?.element.dataset.status;
@@ -145,6 +173,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     setSettlementUpload(value, failed) { settlementView?.setUploadStatus(value, failed); },
     setCommunitySubmission(state, message) { settlementView?.setCommunitySubmission(state, message); },
     destroy() {
+      hideCountdown();
       dismissToast();
       unbindButtonSounds();
       shell.remove();

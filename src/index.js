@@ -43,8 +43,9 @@ function buildGameSdk({
   if (!startupError && (typeof gameId !== "string" || !gameId.trim())) {
     throw new TypeError("gameId must be a non-empty string");
   }
-  if (typeof game?.start !== "function" || typeof game.stop !== "function") {
-    throw new TypeError("game must implement start and stop");
+  if (typeof game?.start !== "function" || typeof game.stop !== "function" ||
+      (game.prepare !== undefined && typeof game.prepare !== "function")) {
+    throw new TypeError("game must implement start and stop, and prepare must be a function if provided");
   }
   if (!startupError && (!room || transport !== undefined) &&
       ["connect", "send", "disconnect"].some((name) => typeof transport?.[name] !== "function")) {

@@ -202,10 +202,96 @@
 
 .whack-sdk-toast[data-visible] { opacity: 1; transform: none; }
 
+.whack-sdk-countdown {
+  position: fixed;
+  z-index: 1010;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at center, rgba(20, 35, 52, 0.36), rgba(14, 24, 38, 0.72));
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  user-select: none;
+  touch-action: none;
+}
+
+.whack-sdk-countdown[hidden] { display: none; }
+
+.whack-sdk-countdown-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 0.75rem;
+  min-width: clamp(9rem, 36vmin, 15rem);
+  text-align: center;
+}
+
+.whack-sdk-countdown-ring {
+  position: absolute;
+  width: clamp(8.5rem, 34vmin, 14rem);
+  aspect-ratio: 1;
+  border: 3px solid rgba(135, 198, 255, 0.78);
+  border-radius: 50%;
+  box-shadow: 0 0 28px rgba(72, 158, 245, 0.42), inset 0 0 18px rgba(135, 198, 255, 0.25);
+  animation: whack-countdown-ring 950ms cubic-bezier(0.16, 0.84, 0.32, 1) forwards;
+  pointer-events: none;
+}
+
+.whack-sdk-countdown-number {
+  position: relative;
+  z-index: 1;
+  font-size: clamp(5rem, 24vmin, 9.5rem);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: #fff;
+  text-shadow:
+    0 0.25rem 0 rgba(36, 98, 168, 0.85),
+    0 0.75rem 2rem rgba(10, 22, 38, 0.65),
+    0 0 2.25rem rgba(96, 178, 255, 0.55);
+  animation: whack-countdown-pop 950ms cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+}
+
+.whack-sdk-countdown-label {
+  position: relative;
+  z-index: 1;
+  padding: 0.3rem 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 5rem;
+  background: rgba(20, 38, 58, 0.58);
+  color: rgba(244, 249, 255, 0.94);
+  font-size: clamp(0.875rem, 3.6vmin, 1.125rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+@keyframes whack-countdown-pop {
+  0% { opacity: 0; transform: scale(1.65); }
+  22% { opacity: 1; transform: scale(0.94); }
+  36% { opacity: 1; transform: scale(1.03); }
+  48% { opacity: 1; transform: scale(1); }
+  84% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.15; transform: scale(0.86); }
+}
+
+@keyframes whack-countdown-ring {
+  0% { opacity: 0.85; transform: scale(0.55); }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .whack-sdk [data-whack-button], .whack-sdk [data-whack-button]:active, .whack-sdk-toast {
     transform: none;
     transition: none;
+  }
+
+  .whack-sdk-countdown-ring {
+    display: none;
+  }
+
+  .whack-sdk-countdown-number {
+    animation: none;
   }
 }
 

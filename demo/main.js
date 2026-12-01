@@ -96,11 +96,16 @@ const sdk = await createGameSdkFromConfig({
     },
   },
   game: {
-    start({ container, payload, finish, send }) {
-      serverPanel.hidden = false;
+    prepare({ container, payload }) {
       const play = document.createElement("div");
       play.className = "demo-play";
       play.innerHTML = '<h2>点击挑战</h2><p></p><button type="button">击中目标</button>';
+      play.querySelector("p").textContent = `命中 0 / ${payload.target}`;
+      container.append(play);
+    },
+    start({ container, payload, finish, send }) {
+      serverPanel.hidden = false;
+      const play = container.querySelector(".demo-play");
       const progress = play.querySelector("p");
       const button = play.querySelector("button");
       const goal = payload.target;
@@ -115,7 +120,6 @@ const sdk = await createGameSdkFromConfig({
       updateProgress();
       button.addEventListener("click", hit);
       removeHitListener = () => button.removeEventListener("click", hit);
-      container.append(play);
       button.focus();
     },
     stop() {

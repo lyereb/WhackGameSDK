@@ -23,7 +23,7 @@ function validResult(payload) {
 
 export function createSession({
   gameId, game, transport, view, lobby = {}, settlement = {}, appUser, onAppUser, onGuestRequired, onMessage, onError,
-  room, roomWsUrl, startupError, webSocketImpl, trafficLog,
+  room, roomWsUrl, startupError, webSocketImpl, trafficLog, countdownSeconds = 3, countdownStepMs = 1000,
 }) {
   const startedRounds = new Set();
   let phase = "idle";
@@ -558,6 +558,8 @@ export function createSession({
 
   function stopGame(current, reason) {
     current.controller.abort(reason);
+    view.hideCountdown?.();
+    if (!current.prepared && !current.started) return;
     try {
       game.stop({ roundId: current.id, reason });
     } catch (error) {
@@ -641,37 +643,107 @@ export function createSession({
     }
   }
 
+  function runCountdown(current) {
+    if (typeof view.showCountdown !== "function" || countdownSeconds <= 0) {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      let remaining = countdownSeconds;
+      let timer;
+      const done = (completed) => {
+        clearTimeout(timer);
+        current.controller.signal.removeEventListener("abort", onAbort);
+        view.hideCountdown?.();
+        resolve(completed);
+      };
+      const onAbort = () => done(false);
+      if (current.controller.signal.aborted || phase !== "playing" || round !== current) {
+        done(false);
+        return;
+      }
+      current.controller.signal.addEventListener("abort", onAbort, { once: true });
+      const tick = () => {
+        if (current.controller.signal.aborted || phase !== "playing" || round !== current) {
+          done(false);
+          return;
+        }
+        view.showCountdown(remaining);
+        remaining -= 1;
+        timer = setTimeout(() => {
+          if (remaining > 0) tick();
+          else done(true);
+        }, countdownStepMs);
+      };
+      tick();
+    });
+  }
+
   function startRound({ roundId, payload }) {
     const current = {
-      id: roundId, controller: new AbortController(), players: lobbyState.players, localSlot: lobbyState.localSlot,
+      id: roundId,
+      controller: new AbortController(),
+      players: lobbyState.players,
+      localSlot: lobbyState.localSlot,
+      prepared: false,
+      started: false,
     };
     startedRounds.add(roundId);
     round = current;
     phase = "playing";
     clearLobbyAction();
-    const container = view.showGame();
     const isPlaying = () => phase === "playing" && round === current;
     const finish = (data) => {
-      if (!isPlaying()) return false;
+      if (!isPlaying() || !current.started) return false;
       waitForResult("game", { reason: "game", data });
       return true;
     };
-    const failed = (error) => {
+    const failed = (error, operation = "startGame") => {
       if (!isPlaying()) return;
       waitForResult("game-error", { reason: "game-error" });
-      report(error, "startGame");
+      report(error, operation);
     };
-    try {
-      Promise.resolve(game.start({
-        container, gameId, roundId, payload, signal: current.controller.signal, finish,
-        send(type, data) {
-          if (!isPlaying()) throw new Error("The round has ended");
-          send(type, data, roundId);
-        },
-      })).catch(failed);
-    } catch (error) {
-      failed(error);
+    const launchStart = (container) => {
+      if (!isPlaying()) return;
+      current.started = true;
+      try {
+        Promise.resolve(game.start({
+          container, gameId, roundId, payload, signal: current.controller.signal, finish,
+          send(type, data) {
+            if (!isPlaying() || !current.started) throw new Error("The round has ended");
+            send(type, data, roundId);
+          },
+        })).catch((error) => failed(error, "startGame"));
+      } catch (error) {
+        failed(error, "startGame");
+      }
+    };
+
+    if (typeof game.prepare === "function") {
+      const container = view.showGame();
+      current.prepared = true;
+      void (async () => {
+        try {
+          await game.prepare({ container, gameId, roundId, payload, signal: current.controller.signal });
+        } catch (error) {
+          failed(error, "prepareGame");
+          return;
+        }
+        if (!isPlaying()) return;
+        const completed = await runCountdown(current);
+        if (completed && isPlaying()) launchStart(container);
+      })();
+      return;
     }
+
+    if (typeof view.showCountdown === "function" && countdownSeconds > 0) {
+      void runCountdown(current).then((completed) => {
+        if (!completed || !isPlaying()) return;
+        launchStart(view.showGame());
+      });
+      return;
+    }
+
+    launchStart(view.showGame());
   }
 
   function applySettlement(next) {

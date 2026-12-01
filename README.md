@@ -12,7 +12,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.34.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.35.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 新游戏接入时，将 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。游戏的初始版本默认为 `"1.00"`，可在自己的 `sdk.config.json` 中设置。发布目录和双击打包的用法见[统一打包与游戏版本](#统一打包与游戏版本)。
 
@@ -187,13 +187,42 @@ sdk.updateLobby({
 ## 游戏生命周期
 
 1. 调用 `sdk.start()` 后，SDK 显示大厅并建立连接。每次连接成功后都会发送 `game.join`，携带当前游戏的 `gameId`。
-2. 服务器发来匹配的 `round.start` 后，SDK 创建本局专用容器并调用 `game.start(context)`。游戏在此回调中进入自己的固定玩法或关卡，可从 `context.payload` 读取本局参数。
+2. 服务器发来匹配的 `round.start`（或社群 PK 的 `game_start` 广播）后，SDK 自动播放统一的 `3 → 2 → 1` 开局倒计时遮罩动效，结束后再调用 `game.start(context)` 正式开始玩法：
+   - **推荐（实现了可选的 `game.prepare(context)`）**：SDK 先切到本局专用容器并调用 `await game.prepare(context)` 让游戏渲染初始静止画面，随后在游戏画面正上方叠加 SDK 统一的 `3 → 2 → 1` 半透明倒计时遮罩并拦截输入，倒计时结束后移除遮罩，并在同一个 `container` 上调用 `game.start(context)` 正式开始计时与交互。
+   - **默认兼容（未实现 `game.prepare`）**：SDK 直接在大厅上方播放 `3 → 2 → 1` 倒计时动效，倒计时结束后切到游戏容器并调用 `game.start(context)`。
 3. 游戏达到本地结束条件时调用 `context.finish(data)`。服务端也可用 `round.forceEnd` 结束当前局。SDK 在两条路径上都会停止游戏并展示等待结算页。使用自定义传输时，本地结束会发送 `round.finish`，其中 `data` 由游戏定义。社群 PK 按[成绩规则](#社群-pk-成绩规则)提交。
 4. SDK 收到当前局的双人结算消息后更新页面。最终结果先于结束信号到达时，SDK 会先停止游戏再显示结果。玩家点击「退出游戏」后离开本局，默认回到大厅。
 
+### `game.prepare(context)`（可选）
+
+如果希望玩家先看到游戏初始画面、再在画面上方看到 SDK 统一的 `3 → 2 → 1` 倒计时，请在 `game` 中实现 `prepare(context)`。倒计时的遮罩、数字动效与样式完全由 SDK 统一渲染，游戏端无需自绘倒计时 UI。
+
+- 参数：`{ container, gameId, roundId, payload, signal }`。
+- 职责：加载本局所需资源并将初始静止画面挂载到 `container`；**不要**在 `prepare` 中启动游戏计时器、刷怪/物理主循环或响应玩家得分操作。`prepare` 可返回 Promise，SDK 会等它完成后再开始 3-2-1 倒计时，随后向 `game.start(context)` 传入同一个 `container`。
+- 中断与失败：如果 `prepare` 抛错或返回的 Promise 拒绝，SDK 会通过 `onError(error, "prepareGame")` 报告错误、调用 `game.stop({ roundId, reason: "game-error" })` 并进入等待页。若在 `prepare` 或倒计时期间收到 `round.forceEnd`、房间释放、最终结算或 `sdk.destroy()`，SDK 会立刻中止 `signal`、关闭倒计时遮罩并调用 `game.stop`（未实现 `prepare` 且尚未进入 `start` 时不会调用 `stop`）。
+
+```js
+const game = {
+  async prepare({ container, payload, signal }) {
+    // 加载资源并绘制第一帧静态游戏场景，但先不开启计时与玩法循环。
+    const stage = await mountStaticScene(container, payload, { signal });
+    if (signal.aborted) return;
+    currentStage = stage;
+  },
+  start({ container, payload, signal, finish, send }) {
+    // 3-2-1 倒计时已结束，直接复用 prepare 挂好的画面正式开始玩法。
+    currentStage.beginPlay({ payload, signal, finish, send });
+  },
+  stop({ roundId, reason }) {
+    currentStage?.destroy();
+    currentStage = undefined;
+  },
+};
+```
+
 `game.start(context)` 的参数包括 `container`、`gameId`、`roundId`、`payload`、`signal`、`finish(data)` 和 `send(type, payload)`。本局首次调用 `finish` 返回 `true`，结束后的调用返回 `false`。如果玩法初始化抛错或返回的 Promise 拒绝，SDK 会报告错误、停止本局并向服务器发送原因 `game-error`，随后等待结算。
 
-`game.stop({ roundId, reason })` 同步释放本局的资源，例如帧循环、计时器、输入监听及引擎实例。原因值有 `game`、`server`、`result`、`game-error` 或 `destroy`。SDK 先中止本局的 `signal` 再调用 `stop`。若 `start` 包含异步加载，应将 `signal` 传给支持取消的操作，并在每次异步恢复后检查 `signal.aborted`，防止迟到的加载重新启动旧局。
+`game.stop({ roundId, reason })` 同步释放本局的资源，例如帧循环、计时器、输入监听及引擎实例。原因值有 `game`、`server`、`result`、`game-error` 或 `destroy`。SDK 先中止本局的 `signal` 再调用 `stop`。若 `prepare` 或 `start` 包含异步加载，应将 `signal` 传给支持取消的操作，并在每次异步恢复后检查 `signal.aborted`，防止迟到的加载重新启动旧局。
 
 `sdk.start()` 每个实例可调用一次。 `sdk.destroy()` 清理当前玩法、界面和连接，页面重新挂载时创建新实例。一个 SDK 实例持有一个游戏 ID、一个页面容器和一个独立的传输实例。
 
