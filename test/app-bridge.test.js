@@ -300,6 +300,48 @@ test("Lision login reports when the native handler does not respond", async (t) 
   reader.destroy();
 });
 
+test("iOS window actions use the injected bridge and send the documented payloads", async (t) => {
+  const host = new EventTarget();
+  const inject = t.mock.fn();
+  host.webkit = { messageHandlers: { iOS_Native_InjectJavascript: { postMessage: inject } } };
+  const reader = createAppUserReader({ defaultView: host });
+  t.after(() => reader.destroy());
+
+  const hide = reader.getWindowAction("hide").call({ gameId: "31", status: 1 });
+  assert.equal(inject.mock.callCount(), 1);
+  assert.equal(reader.inspectClose().method, "window.WKWebViewJavascriptBridge.callHandler(close)");
+  const calls = [];
+  host.WKWebViewJavascriptBridge = {
+    callHandler(method, params, respond) {
+      calls.push({ method, params });
+      respond(method === "hide");
+    },
+  };
+  const pending = host.WKWVJBCallbacks;
+  delete host.WKWVJBCallbacks;
+  for (const ready of pending) ready(host.WKWebViewJavascriptBridge);
+
+  assert.equal(await hide, true);
+  assert.equal(await reader.getWindowAction("close").call({ gameId: "31" }), false);
+  assert.deepEqual(calls, [
+    { method: "hide", params: { gameId: "31", status: 1 } },
+    { method: "close", params: { gameId: "31" } },
+  ]);
+});
+
+test("Android window actions keep the direct positional arguments", (t) => {
+  const host = new EventTarget();
+  host.Android = { JSQueryInitInfo() {}, hide: t.mock.fn(), close: t.mock.fn() };
+  const reader = createAppUserReader({ defaultView: host });
+  t.after(() => reader.destroy());
+
+  reader.getWindowAction("hide").call({ gameId: "31", status: 0 });
+  reader.getWindowAction("close").call({ gameId: "31" });
+  assert.deepEqual(host.Android.hide.mock.calls[0].arguments, ["31", 0]);
+  assert.deepEqual(host.Android.close.mock.calls[0].arguments, ["31"]);
+  assert.equal(host.Android.close.mock.calls[0].this, host.Android);
+});
+
 test("guest entry is skipped in recognized native hosts even without profile data", () => {
   const android = mockAndroid().host;
   const ios = { webkit: { messageHandlers: { whackGameBridge: { postMessage() {} } } } };

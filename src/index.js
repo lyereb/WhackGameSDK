@@ -84,11 +84,11 @@ function buildGameSdk({
   );
   function inspectClose() {
     try {
-      const details = appUser.inspectClose();
+      const { method, ...details } = appUser.inspectClose();
       const gameIdArgument = details.selectedBridge ? nativeGameId : (gameId ?? null);
       trafficLog.write("关闭接口检查", {
         ...details,
-        sdkMethod: details.selectedBridge ? `${details.selectedBridge}.close` : appBridge?.available ? "closeGame" : null,
+        sdkMethod: method ?? (!details.selectedBridge && appBridge?.available ? "closeGame" : null),
         gameId: gameIdArgument,
         gameIdType: gameIdArgument === null ? "null" : typeof gameIdArgument,
         note: "jsFunctionLength 是 JS 函数的 length，无法据此确定原生方法签名。",
@@ -98,10 +98,21 @@ function buildGameSdk({
     }
   }
 
-  function minimizeGame({ status }) {
-    const native = appUser.getNativeTarget()?.bridge;
-    if (typeof native?.hide === "function") return native.hide(nativeGameId, status);
-    if (native || appBridge?.available) view.showToast("宿主未提供最小化接口");
+  async function minimizeGame({ status }) {
+    const target = appUser.getWindowAction("hide");
+    if (target?.call) {
+      const params = { gameId: nativeGameId, status };
+      trafficLog.write("最小化游戏调用", { method: target.method, ...params });
+      try {
+        const result = await target.call(params);
+        if (result === false) trafficLog.write("最小化游戏被宿主拒绝", { method: target.method });
+        return result;
+      } catch (error) {
+        trafficLog.write("最小化游戏调用失败", { method: target.method, message: error?.message ?? "未知错误" });
+        throw error;
+      }
+    }
+    if (target || appUser.hasNativeHost()) view.showToast("宿主未提供最小化接口");
     else view.minimize();
   }
 
@@ -110,27 +121,22 @@ function buildGameSdk({
     closeRequest ??= Promise.resolve().then(async () => {
       const call = { source: detail.source };
       try {
-        const target = appUser.getNativeTarget();
-        const native = target?.bridge;
-        const bridgeAvailable = !native && appBridge?.available;
-        const argument = native ? nativeGameId : (gameId ?? null);
-        call.method = native ? `${target.path}.close` : bridgeAvailable ? "closeGame" : null;
+        const target = appUser.getWindowAction("close");
+        const bridgeAvailable = !target && appBridge?.available;
+        const argument = target ? nativeGameId : (gameId ?? null);
+        call.method = target?.method ?? (bridgeAvailable ? "closeGame" : null);
         call.gameId = argument;
         call.gameIdType = argument === null ? "null" : typeof argument;
-        if (native && typeof native.close !== "function") {
-          const message = "宿主未提供关闭游戏接口";
+        if (!target?.call && !bridgeAvailable) {
+          const nativeHost = Boolean(target) || appUser.hasNativeHost();
+          const message = nativeHost ? "宿主未提供关闭游戏接口" : "当前环境无法关闭游戏";
           trafficLog.write("关闭游戏未调用", { ...call, message });
-          view.showToast(message);
-          return;
-        }
-        if (!native && !bridgeAvailable) {
-          const message = "当前环境无法关闭游戏";
-          trafficLog.write("关闭游戏未调用", { ...call, message });
-          if (detail.source === "lobby") view.showToast(message);
+          if (nativeHost || detail.source === "lobby") view.showToast(message);
           return;
         }
         trafficLog.write("关闭游戏调用", call);
-        const result = await (native ? native.close(nativeGameId) : appBridge.call("closeGame", { gameId, ...detail }));
+        const result = await (target?.call
+          ? target.call({ gameId: nativeGameId }) : appBridge.call("closeGame", { gameId, ...detail }));
         trafficLog.write(result === false ? "关闭游戏被宿主拒绝" : "关闭游戏调用返回", {
           ...call,
           returnType: result === null ? "null" : typeof result,

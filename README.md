@@ -307,6 +307,8 @@ sdk.start();
 
 在提供 `JSQueryInitInfo` 的同一个宿主对象上，最小化调用 `hide(gameId, status)`，其中 `gameId` 是字符串，`status` 为 `0` 表示未报名、`1` 表示已报名。大厅关闭和结算退出均调用 `close(gameId)`。这些方法返回 `false` 或不可用时，SDK 会提示操作未完成。普通浏览器环境可把大厅收起到「展开大厅」按钮。只接入通信桥的游戏仍可通过 `closeGame` 关闭，参数为 `{ gameId, source: "lobby" }`，结算退出额外提供 `roundId` 和 `status`，其中 `source` 为 `"settlement"`。显式传入的 `lobby.onMinimize`、`lobby.onExit` 或 `settlement.onExit` 优先生效。
 
+使用 Lision WKWebViewJavascriptBridge 的 iOS 宿主在当前游戏的桥上注册 `hide` 和 `close`。SDK 通过 `callHandler` 发送 `hide` 的参数 `{ gameId, status }` 和 `close` 的参数 `{ gameId }`。宿主通过回调返回布尔值代表操作是否接受，接受后执行原生窗口操作。桥注入或宿主回调超时可在大厅调试日志中查看。
+
 ### 原生入口与消息约定
 
 - Android 在加载网页前通过 `WebViewCompat.addWebMessageListener` 注册 `whackGameBridge`，检查 `WEB_MESSAGE_LISTENER` 支持情况，并限定受信任的 HTTPS 来源和主页面。用当前请求的 `JavaScriptReplyProxy.postMessage` 回传 JSON 字符串。[Android WebViewCompat 文档](https://developer.android.com/reference/androidx/webkit/WebViewCompat)
