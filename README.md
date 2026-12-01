@@ -73,15 +73,7 @@ SDK 在取得 App 用户资料后，用原生返回的 `auth_token` 作为 Beare
 
 可以用 `sdk.getRoomInfo()` 读取已加载的房间数据，其中包含 `creator` 与 `result_rules`。WIM 凭证仅供连接逻辑使用，HTTP 日志会脱敏。请求失败会显示大厅提示，并通过 `onError(error, "fetchRoomInfo")` 或 `onError(error, "lobbyAction")` 上报。页面销毁会取消未完成的请求并清除房间登录凭证。
 
-社群 PK 在 `game.start(context)` 的 `context.payload.resultRules` 中提供本局规则。玩法结束时按规则的提交单位传给 `context.finish`，例如滑行 920 米传 `context.finish({ scores: [{ type: "DISTANCE", score: 92000 }] })`。
-
-- `RESULT_RULE_CODES.DISTANCE` 提交整数厘米，结算显示米。
-- `RESULT_RULE_CODES.TIME` 提交整数毫秒，结算按整秒显示为 `MM:SS`。
-- `RESULT_RULE_CODES.SCORE` 提交整数分，结算直接显示分数。
-
-SDK 会核对每项 `result_rules[].rule_code` 都有对应的数值，然后使用当前玩家的 JWT
-向 `POST /games/room/result` 提交 `completed=true` 和 `scores`。提交失败会在等待页显示错误并允许重试。
-等待页展示本人成绩，最终成绩和胜负来自 WIM 的 `whackgroup:game_pk_result` 广播。
+社群 PK 的玩法按本局 `result_rules` 计算并提交成绩。提交单位、结算格式和滑雪示例见[社群 PK 成绩规则](#社群-pk-成绩规则)。
 
 大厅和三种结算页右上角的「调试」共用同一个面板，显示 SDK 房间 HTTP 请求与响应、传输层连接状态以及收发消息。WIM 日志按连接尝试编号，记录地址、握手、入房阶段、耗时、失败信息和浏览器提供的关闭码、关闭原因及是否正常关闭。「重新连接」在连接支持重试时显示在这个面板。日志保存在当前页面内存中，最多保留 100 条，可用面板底部的按钮复制全部当前日志或清空。连接地址只显示主机和路径，登录令牌和密码等字段会隐藏。`sdk.config.json` 的 `debugEnabled` 控制入口，省略时默认开启，配置加载失败时入口关闭。
 
@@ -196,7 +188,7 @@ sdk.updateLobby({
 
 1. 调用 `sdk.start()` 后，SDK 显示大厅并建立连接。每次连接成功后都会发送 `game.join`，携带当前游戏的 `gameId`。
 2. 服务器发来匹配的 `round.start` 后，SDK 创建本局专用容器并调用 `game.start(context)`。游戏在此回调中进入自己的固定玩法或关卡，可从 `context.payload` 读取本局参数。
-3. 游戏达到本地结束条件时调用 `context.finish(data)`。服务端也可用 `round.forceEnd` 结束当前局。SDK 在两条路径上都会停止游戏并展示等待结算页。使用自定义传输时，本地结束会发送 `round.finish`，其中 `data` 由游戏定义；社群 PK 使用上面的成绩提交方式。
+3. 游戏达到本地结束条件时调用 `context.finish(data)`。服务端也可用 `round.forceEnd` 结束当前局。SDK 在两条路径上都会停止游戏并展示等待结算页。使用自定义传输时，本地结束会发送 `round.finish`，其中 `data` 由游戏定义。社群 PK 按[成绩规则](#社群-pk-成绩规则)提交。
 4. SDK 收到当前局的双人结算消息后更新页面。最终结果先于结束信号到达时，SDK 会先停止游戏再显示结果。玩家点击「退出游戏」后离开本局，默认回到大厅。
 
 `game.start(context)` 的参数包括 `container`、`gameId`、`roundId`、`payload`、`signal`、`finish(data)` 和 `send(type, payload)`。本局首次调用 `finish` 返回 `true`，结束后的调用返回 `false`。如果玩法初始化抛错或返回的 Promise 拒绝，SDK 会报告错误、停止本局并向服务器发送原因 `game-error`，随后等待结算。
@@ -206,6 +198,59 @@ sdk.updateLobby({
 `sdk.start()` 每个实例可调用一次。 `sdk.destroy()` 清理当前玩法、界面和连接，页面重新挂载时创建新实例。一个 SDK 实例持有一个游戏 ID、一个页面容器和一个独立的传输实例。
 
 ## 双人结算
+
+### 社群 PK 成绩规则
+
+服务器在 `POST /games/room/info` 的 `data.result_rules` 中下发本局启用的规则。游戏在 `game.start(context)` 中读取 `context.payload.resultRules`，也可以用 `sdk.getRoomInfo()?.result_rules` 查看。每项规则的 `rule_code` 对应上报成绩中的 `type`，代码区分大小写。
+
+例如，滑雪房间配置了一项 `DISTANCE` 规则。
+
+```json
+{
+  "result_rules": [
+    {
+      "rule_code": "DISTANCE",
+      "priority_weight": 1,
+      "result_direction": 2,
+      "rule_config": "{\"unit\":\"centimeter\",\"min_value\":0,\"max_value\":1000000,\"precision\":0}"
+    }
+  ]
+}
+```
+
+#### 上报单位和结算显示
+
+SDK 从 `whack-game-sdk` 导出 `RESULT_RULE_CODES`，包含以下三个规则代码。上报的 `score` 使用 JavaScript 安全整数。
+
+- **`DISTANCE`** 提交非负整数厘米。结算除以 100 后显示为米，例如 `42000` 显示为 `420 米`，`12345` 显示为 `123.45 米`。
+- **`TIME`** 提交非负整数毫秒。结算向下取整到秒，以 `MM:SS` 显示，例如 `65000` 显示为 `01:05`。毫秒原值用于服务端结算。
+- **`SCORE`** 提交整数分，结算直接显示分数，例如 `980` 显示为 `980`。
+
+#### 游戏接入
+
+玩法结束时调用一次 `context.finish({ scores })`，为房间启用的每项规则传入一条 `{ type, score }`。`type` 使用服务器提供的 `rule_code`，`score` 使用上报单位。SDK 会校验规则与数值，再提交原始成绩。
+
+滑雪游戏的本局最远距离为 420 米，按 `DISTANCE` 提交时乘以 100。
+
+```js
+import { RESULT_RULE_CODES } from "whack-game-sdk";
+
+function finishDistanceRound(context, bestDistanceMeters) {
+  return context.finish({
+    scores: [{ type: RESULT_RULE_CODES.DISTANCE, score: bestDistanceMeters * 100 }],
+  });
+}
+```
+
+旧滑雪房间如果仍配置 `MAX_SCORE`，滑雪游戏会继续按米上报。
+
+#### 提交与结算
+
+1. `context.finish` 成功接收成绩后，SDK 进入等待页，按本局规则显示本人分数，并使用当前玩家的 JWT 向 `POST /games/room/result` 提交 `completed=true` 和 `scores`。
+2. 提交失败时，等待页显示失败原因及「重试提交」按钮。
+3. 收到 WIM 的 `whackgroup:game_pk_result` 广播后，SDK 显示双方成绩和服务端判定的胜负。最终结算优先使用广播携带的 `result_rules`，缺省时使用房间规则。多项规则并存时，结算页显示 `priority_weight` 最小的规则对应的成绩。
+
+### 自定义传输的结算消息
 
 结算沿用顶层的 `title` 和 `lobby.iconUrl`，并在开局时记录 `sdk.updateLobby` 提供的两个席位。用 `localSlot: 0` 或 `localSlot: 1` 指明当前玩家，默认为蓝方 `0`。双方结算中，本人在左，对手在右。各状态均可通过 `payload.players` 补充或纠正本局的头像与 ID，席位顺序为蓝方、红方。
 
