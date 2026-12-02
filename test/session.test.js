@@ -504,3 +504,128 @@ test("community room session handles host start and guest apply/cancel against s
   assert.equal(host.session.getRoomInfo().status, 3);
   host.session.destroy();
 });
+
+test("confirming lobby exit cancels community registration before calling onExit for seated guests", async (t) => {
+  const order = [];
+  let players = [
+    { index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } },
+    { index: 2, status: 1, user: { user_id: 20002, nick_name: "玩家B" } },
+  ];
+  let applyResponse = { status: 200, body: { code: 0, msg: "操作成功", data: null } };
+  let currentUserId = 20002;
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    const params = Object.fromEntries(new URLSearchParams(body));
+    if (request.url === "/games/room/info") {
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+        code: 0,
+        msg: "",
+        data: {
+          group_id: 10001,
+          game_id: 12,
+          chat_room_id: "G_123456",
+          status: 1,
+          locked: false,
+          creator: { user_id: 20001, nick_name: "房主" },
+          user: { user_id: currentUserId },
+          players,
+          game_info: { game_name: "猜猜乐" },
+          game_rule: "规则",
+          result_rules: [{ rule_code: "MAX_SCORE" }],
+        },
+      }));
+      return;
+    }
+    if (request.url === "/games/room/apply") {
+      order.push(`apply:${params.index}:${params.status}:${params.user_id}`);
+      response.writeHead(applyResponse.status, { "Content-Type": "application/json" })
+        .end(JSON.stringify(applyResponse.body));
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const room = readCommunityRoom(`${origin}/?group_id=10001&game_id=12&id=G_123456`);
+
+  function createRoomExitSession(userId) {
+    currentUserId = userId;
+    const screen = { toasts: [] };
+    let appCallbacks;
+    const session = createSession({
+      gameId: "12",
+      room,
+      lobby: {
+        onExit() { order.push(`exit:${userId}`); },
+      },
+      game: { start() {}, stop() {} },
+      appUser: {
+        start(callbacks) { appCallbacks = callbacks; },
+        get() { return { id: String(userId), nickname: "", avatarUrl: "" }; },
+        destroy() {},
+      },
+      view: {
+        mount(actions) { screen.actions = actions; },
+        setConnection() {},
+        setError() {},
+        showLobby() { screen.phase = "lobby"; },
+        updateLobby(state) { screen.lobby = state; },
+        updateRoomBranding() {},
+        setLobbyBusy(busy) { screen.lobbyBusy = busy; },
+        setLobbyError(message) { screen.lobbyError = message; },
+        showToast(message) { screen.toasts.push(message); },
+        showGame() { return {}; },
+        showSettlement() {},
+        setSettlementUpload() {},
+        destroy() {},
+      },
+    });
+    session.start();
+    appCallbacks.onUser({ id: String(userId) }, "jwt-token");
+    return { session, screen };
+  }
+
+  // 1. Seated guest: unapply failure aborts exit and reports error.
+  applyResponse = { status: 400, body: { code: 400, msg: "取消报名失败测试", data: null } };
+  const failingGuest = createRoomExitSession(20002);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  await failingGuest.screen.actions.lobbyAction({ type: "exit" });
+  assert.deepEqual(order, ["apply:2:0:20002"]);
+  assert.equal(failingGuest.screen.toasts.at(-1), "取消报名失败测试");
+
+  // 2. Seated guest: successful unapply calls onExit strictly afterward.
+  order.length = 0;
+  applyResponse = { status: 200, body: { code: 0, msg: "操作成功", data: null } };
+  await failingGuest.screen.actions.lobbyAction({ type: "exit" });
+  assert.deepEqual(order, ["apply:2:0:20002", "exit:20002"]);
+  assert.equal(failingGuest.screen.lobby.players[1], null);
+  failingGuest.session.destroy();
+
+  // 3. Seated guest when room is already gone (404): still closes game cleanly.
+  order.length = 0;
+  applyResponse = { status: 404, body: { code: 404, msg: "房间不存在", data: null } };
+  const goneRoomGuest = createRoomExitSession(20002);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  await goneRoomGuest.screen.actions.lobbyAction({ type: "exit" });
+  assert.deepEqual(order, ["apply:2:0:20002", "exit:20002"]);
+  goneRoomGuest.session.destroy();
+
+  // 4. Host in slot 1: cannot unapply, directly calls onExit without sending apply.
+  order.length = 0;
+  const host = createRoomExitSession(20001);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  await host.screen.actions.lobbyAction({ type: "exit" });
+  assert.deepEqual(order, ["exit:20001"]);
+  host.session.destroy();
+
+  // 5. Unseated guest: directly calls onExit without sending apply.
+  order.length = 0;
+  players = [players[0]];
+  const unseated = createRoomExitSession(20003);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  await unseated.screen.actions.lobbyAction({ type: "exit" });
+  assert.deepEqual(order, ["exit:20003"]);
+  unseated.session.destroy();
+});

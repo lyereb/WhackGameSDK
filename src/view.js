@@ -71,7 +71,11 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     countdown.hidden = true;
     countdown.replaceChildren();
   }
+  function closeExitConfirm() {
+    if (lobby.exitConfirm?.open) lobby.exitConfirm.close();
+  }
   function showCountdown(step) {
+    closeExitConfirm();
     expand();
     dismissToast();
     if (debug?.dialog.open) debug.dialog.close();
@@ -94,7 +98,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     inspectUser: () => actions.inspectAppUser(), scanBridges: () => actions.scanBridges(), inspectClose, showToast,
   });
   if (debug) shell.append(debug.dialog);
-  shell.append(lobby.notice, countdown, restore, toast);
+  shell.append(lobby.notice, lobby.exitConfirm, countdown, restore, toast);
 
   return {
     mount(nextActions) {
@@ -106,6 +110,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
       root.append(shell);
     },
     minimize() {
+      closeExitConfirm();
       dismissToast();
       shell.dataset.minimized = "";
       restore.hidden = false;
@@ -147,6 +152,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     showCountdown,
     hideCountdown,
     showGame() {
+      closeExitConfirm();
       expand();
       dismissToast();
       if (debug?.dialog.open) debug.dialog.close();
@@ -157,6 +163,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
       return container;
     },
     showSettlement(result) {
+      closeExitConfirm();
       hideCountdown();
       expand();
       dismissToast();
@@ -173,6 +180,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     setSettlementUpload(value, failed) { settlementView?.setUploadStatus(value, failed); },
     setCommunitySubmission(state, message) { settlementView?.setCommunitySubmission(state, message); },
     destroy() {
+      closeExitConfirm();
       hideCountdown();
       dismissToast();
       unbindButtonSounds();

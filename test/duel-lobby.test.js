@@ -12,10 +12,15 @@ function createFakeElement(tag, className, text) {
     textContent: text ?? "",
     hidden: false,
     disabled: false,
+    open: false,
+    isConnected: true,
     dataset: {},
     children: [],
     parent: null,
     get childElementCount() { return this.children.length; },
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    getBoundingClientRect() { return { left: 100, right: 300, top: 100, bottom: 260 }; },
     append(...items) {
       for (const item of items) {
         item.parent = this;
@@ -54,9 +59,9 @@ function createFakeElement(tag, className, text) {
       list.push(listener);
       listeners.set(type, list);
     },
-    click() {
+    click(event = {}) {
       if (this.disabled || this.hidden) return;
-      for (const listener of listeners.get("click") ?? []) listener();
+      for (const listener of listeners.get("click") ?? []) listener({ target: this, ...event });
     },
   };
   return node;
@@ -206,4 +211,63 @@ test("standalone duel lobby keeps both ready and start buttons visible by defaul
   assert.equal(startButton.hidden, false);
   assert.equal(unavailable(startButton), true);
   assert.equal(controls.dataset.count, "2");
+});
+
+test("lobby exit button opens confirmation dialog, backdrop closes it, and confirm dispatches exit", () => {
+  const dispatched = [];
+  const lobby = createDuelLobby(
+    createFakeElement,
+    "猜猜乐",
+    { communityRoom: true },
+    (action) => dispatched.push(action),
+  );
+  const [exitButton] = byClass(lobby.element, "whack-duel-exit");
+  const [message] = byClass(lobby.exitConfirm, "whack-duel-confirm-message");
+  const [cancelButton] = byClass(lobby.exitConfirm, "whack-duel-confirm-cancel");
+  const [okButton] = byClass(lobby.exitConfirm, "whack-duel-confirm-ok");
+
+  // Guest not seated: clicking exit opens dialog without dispatching exit yet.
+  lobby.update(normalizeLobbyState({
+    players: [{ id: "20001", ready: true, isHost: true }, null],
+    localSlot: 0,
+    isHost: false,
+    ready: false,
+    canJoin: true,
+    canReady: false,
+    canStart: false,
+  }));
+  exitButton.click();
+  assert.equal(lobby.exitConfirm.open, true);
+  assert.equal(message.textContent, "确定要退出当前游戏吗？");
+  assert.deepEqual(dispatched, []);
+
+  // Clicking inside dialog area does not close it; clicking outside (backdrop) closes it.
+  lobby.exitConfirm.click({ clientX: 200, clientY: 180 });
+  assert.equal(lobby.exitConfirm.open, true);
+  lobby.exitConfirm.click({ clientX: 20, clientY: 20 });
+  assert.equal(lobby.exitConfirm.open, false);
+  assert.deepEqual(dispatched, []);
+
+  // Seated guest: message mentions automatic unapply; cancel closes without exit; ok closes and dispatches exit.
+  lobby.update(normalizeLobbyState({
+    players: [{ id: "20001", ready: true, isHost: true }, { id: "20002", ready: true, isHost: false }],
+    localSlot: 1,
+    isHost: false,
+    ready: true,
+    canJoin: false,
+    canReady: true,
+    canStart: false,
+  }));
+  exitButton.click();
+  assert.equal(lobby.exitConfirm.open, true);
+  assert.match(message.textContent, /取消报名/);
+  cancelButton.click();
+  assert.equal(lobby.exitConfirm.open, false);
+  assert.deepEqual(dispatched, []);
+
+  exitButton.click();
+  assert.equal(lobby.exitConfirm.open, true);
+  okButton.click();
+  assert.equal(lobby.exitConfirm.open, false);
+  assert.deepEqual(dispatched, [{ type: "exit" }]);
 });

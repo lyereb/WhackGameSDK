@@ -26,8 +26,10 @@ export function createDuelLobby(element, title, options, dispatch, showToast) {
   const toolbar = element("header", "whack-duel-toolbar");
   const minimize = button("whack-duel-window whack-duel-minimize", undefined, { type: "minimize" });
   minimize.setAttribute("aria-label", "最小化大厅");
-  const exit = button("whack-duel-window whack-duel-exit", undefined, { type: "exit" });
+  const exit = element("button", "whack-duel-window whack-duel-exit");
+  exit.type = "button";
   exit.setAttribute("aria-label", "关闭游戏");
+  exit.addEventListener("click", () => openExitConfirm());
   toolbar.append(minimize, exit);
   lobby.prepend(toolbar);
 
@@ -136,6 +138,40 @@ export function createDuelLobby(element, title, options, dispatch, showToast) {
     if (notice.open && notice.dataset.notice === kind) notice.close();
   }
 
+  const exitConfirm = element("dialog", "whack-duel-notice-dialog whack-duel-confirm-dialog");
+  exitConfirm.setAttribute("aria-label", "确认关闭游戏");
+  const exitContent = element("div", "whack-duel-started-content whack-duel-confirm-content");
+  const exitHeading = element("h2", null, "确认关闭游戏？");
+  const exitMessage = element("p", "whack-duel-confirm-message", "确定要退出当前游戏吗？");
+  const exitActions = element("div", "whack-duel-confirm-actions");
+  const exitCancel = element("button", "whack-duel-cta whack-duel-confirm-cancel", "取消");
+  exitCancel.type = "button";
+  exitCancel.addEventListener("click", () => exitConfirm.close());
+  const exitOk = element("button", "whack-duel-cta whack-duel-confirm-ok", "确认");
+  exitOk.type = "button";
+  exitOk.addEventListener("click", () => {
+    exitConfirm.close();
+    dispatch({ type: "exit" });
+  });
+  exitConfirm.addEventListener("click", (event) => {
+    if (event.target !== exitConfirm) return;
+    const { left, right, top, bottom } = exitConfirm.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+      exitConfirm.close();
+    }
+  });
+  exitActions.append(exitCancel, exitOk);
+  exitContent.append(exitHeading, exitMessage, exitActions);
+  exitConfirm.append(exitContent);
+
+  function openExitConfirm() {
+    const willCancelApply = communityRoom && !state.isHost && state.ready && state.canReady && !state.inProgress;
+    exitMessage.textContent = willCancelApply
+      ? "退出前将自动取消报名，确定要关闭游戏吗？"
+      : "确定要退出当前游戏吗？";
+    if (exitConfirm.isConnected !== false && !exitConfirm.open) exitConfirm.showModal?.();
+  }
+
   function updateControls() {
     lobby.dataset.role = state.isHost ? "host" : "guest";
     const blocked = busyReason || (state.inProgress ? startedLabel : !canAct ? "当前大厅暂不可操作" : "");
@@ -215,6 +251,7 @@ export function createDuelLobby(element, title, options, dispatch, showToast) {
     element: lobby,
     toolbar,
     notice,
+    exitConfirm,
     updateBranding({ title: nextTitle, iconUrl, rules: nextRules }) {
       if (nextTitle) heading.textContent = nextTitle;
       if (iconUrl) icon.src = iconUrl;

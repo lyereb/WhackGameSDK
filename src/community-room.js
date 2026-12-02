@@ -91,8 +91,13 @@ async function postCommunityApi(room, path, authToken, params, signal, log, labe
     headers: Object.fromEntries(response.headers),
     body: result === undefined ? responseText : result,
   });
-  if (path === "/games/room/info" && result?.code === 404 && (response.ok || response.status === 404)) {
-    throw new RoomNotFoundError("服务器未能返回房间信息（错误码 404）。");
+  if (result?.code === 404 && (response.ok || response.status === 404)) {
+    if (path === "/games/room/info") {
+      throw new RoomNotFoundError("服务器未能返回房间信息（错误码 404）。");
+    }
+    if (path === "/games/room/apply") {
+      throw new RoomNotFoundError(apiMessage(result, labels.codeError));
+    }
   }
   if (!response.ok) {
     const RequestError = response.status >= 500 ? RoomConnectionError : Error;

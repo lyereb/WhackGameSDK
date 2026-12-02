@@ -425,6 +425,12 @@ export function createSession({
     if (!result?.bridges.length) view.showToast?.("未发现原生桥对象");
   }
 
+  function seatedCancelSlot() {
+    if (!room || lobby.onAction || roomReleased || !roomInfo || !localPlayerId || !roomAuthToken) return -1;
+    if (lobbyState.isHost || !lobbyState.ready || !lobbyState.canReady) return -1;
+    return lobbyState.players.findIndex((player) => player?.id === localPlayerId);
+  }
+
   async function lobbyAction(action) {
     if (phase !== "lobby") return;
     const windowAction = action.type === "minimize" || action.type === "exit";
@@ -438,13 +444,43 @@ export function createSession({
       return;
     }
 
-    const request = windowAction ? undefined : {};
+    const cancelSlotBeforeExit = action.type === "exit" ? seatedCancelSlot() : -1;
+    if (cancelSlotBeforeExit !== -1 && pendingLobbyAction) {
+      view.showToast?.("正在处理，请稍候");
+      return;
+    }
+
+    const request = !windowAction || cancelSlotBeforeExit !== -1 ? {} : undefined;
     if (request) {
       pendingLobbyAction = request;
-      view.setLobbyBusy(true);
+      view.setLobbyBusy(true, cancelSlotBeforeExit !== -1 ? "正在取消报名" : undefined);
     }
     view.setLobbyError("");
+    let cancellingBeforeExit = false;
     try {
+      if (cancelSlotBeforeExit !== -1) {
+        cancellingBeforeExit = true;
+        try {
+          await runRoomRequest(
+            (signal) => applyCommunityRoom(room, roomAuthToken, {
+              index: cancelSlotBeforeExit + 1, status: 0, isNpc: false, playerId: localPlayerId,
+            }, signal, trafficLog),
+            "取消报名请求超时，请重试。",
+          );
+          if (phase !== "lobby") return;
+          if (!roomReleased) {
+            roomInfo = applyRoomUnapplyEvent(roomInfo, { user: { user_id: localPlayerId } });
+            updateLobby(communityLobbyState(roomInfo, localPlayerId));
+          }
+        } catch (error) {
+          if (error instanceof RoomNotFoundError) {
+            handleCommunityRoomReleased();
+          } else {
+            throw error;
+          }
+        }
+        cancellingBeforeExit = false;
+      }
       const detail = action.type === "minimize" ? { ...action, status: Number(lobbyState.ready) } : action;
       if (await handler(detail) === false && phase === "lobby") {
         const message = action.type === "minimize" ? "当前无法最小化游戏" :
@@ -452,18 +488,19 @@ export function createSession({
         view.showToast?.(message);
       }
     } catch (error) {
-      if (useCommunityHandler && error?.name === "AbortError") return;
+      const communityError = useCommunityHandler || cancellingBeforeExit;
+      if (communityError && error?.name === "AbortError") return;
       if (phase === "lobby" && (!request || pendingLobbyAction === request)) {
-        if (useCommunityHandler && error instanceof RoomConnectionError) {
+        if (communityError && error instanceof RoomConnectionError) {
           roomConnectionFailed(error, "lobbyAction");
           view.showToast?.(error.message);
           return;
         }
         let message = "大厅操作失败，请重试。";
-        if (useCommunityHandler && error?.constructor === Error && error.message) message = error.message;
+        if (communityError && error?.constructor === Error && error.message) message = error.message;
         else if (action.type === "exit") message = "关闭游戏失败，请重试";
         else if (action.type === "minimize") message = "最小化失败，请重试";
-        if (useCommunityHandler) trafficLog?.write("HTTP 请求失败", { message });
+        if (communityError) trafficLog?.write("HTTP 请求失败", { message });
         view.setLobbyError(message);
         view.showToast?.(message);
       }
