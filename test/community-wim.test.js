@@ -749,6 +749,126 @@ test("community PK result omitting winner_user_ids settles as draw before room r
   session.destroy();
 });
 
+test("community PK supports sending custom sync events through WIM chat room and delivers senderId", async (t) => {
+  const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+  const server = createServer(async (request, response) => {
+    for await (const chunk of request) void chunk;
+    if (request.url === "/games/room/info") {
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+        code: 0,
+        data: {
+          group_id: 10001,
+          game_id: 31,
+          chat_room_id: "G_sync_room",
+          status: 1,
+          locked: false,
+          creator: { user_id: 20001, nick_name: "房主" },
+          user: { user_id: 20001, wim: { token: "tok-sync", expires_in: 7200 } },
+          players: [
+            { index: 1, status: 1, user: { user_id: 20001, nick_name: "房主" } },
+            { index: 2, status: 1, user: { user_id: 20002, nick_name: "对手" } },
+          ],
+          game_info: { game_name: "愤怒的章鱼" },
+          result_rules: [{ rule_code: "SCORE", priority_weight: 1, result_direction: 2 }],
+        },
+      }));
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ code: 0, data: null }));
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const room = readCommunityRoom(`${origin}/?group_id=10001&game_id=31&chat_room_id=G_sync_room`);
+  const started = [];
+  const received = [];
+  let appCallbacks;
+  const session = createSession({
+    gameId: "31",
+    room,
+    roomWsUrl: new URL("ws://127.0.0.1:13001/ws"),
+    explicitRoomWsUrl: true,
+    webSocketImpl: FakeWebSocket,
+    countdownSeconds: 0,
+    onMessage(msg) { received.push(msg); },
+    game: {
+      start(context) { started.push(context); },
+      stop() {},
+    },
+    appUser: {
+      start(callbacks) { appCallbacks = callbacks; },
+      get() { return { id: "20001", nickname: "房主", avatarUrl: "" }; },
+      destroy() {},
+    },
+    view: {
+      mount() {},
+      setConnection() {},
+      setError() {},
+      showLobby() {},
+      updateLobby() {},
+      updateRoomBranding() {},
+      setLobbyBusy() {},
+      setLobbyError() {},
+      showGame() { return {}; },
+      showSettlement() {},
+      setSettlementUpload() {},
+      setCommunitySubmission() {},
+      destroy() {},
+    },
+  });
+
+  session.start();
+  appCallbacks.onUser({ id: "20001", nickname: "房主", avatarUrl: "" }, "jwt");
+  await tWait(() => sockets.length === 1);
+  sockets[0].receive({ type: "connection.ready", payload: { user_id: 20001 } });
+  sockets[0].receive({ type: "room.joined", payload: { room_id: "G_sync_room" } });
+  sockets[0].receive({
+    type: "message.created",
+    payload: {
+      message: {
+        room_id: "G_sync_room",
+        content: JSON.stringify({
+          event: "game_start",
+          data: JSON.stringify({ group_id: 10001, game_id: 31, chat_room_id: "G_sync_room" }),
+        }),
+      },
+    },
+  });
+
+  assert.equal(started.length, 1);
+  assert.equal(started[0].payload.localSlot, 0);
+  assert.equal(started[0].payload.players[1].id, "20002");
+
+  started[0].send("ao:shoot", { side: "p1", charge: 0.72 });
+  const sentMsg = sockets[0].sent.at(-1);
+  assert.equal(sentMsg.type, "message.send");
+  assert.equal(sentMsg.payload.room_id, "G_sync_room");
+  assert.equal(sentMsg.payload.message_type, "custom");
+  assert.equal(typeof sentMsg.payload.client_message_id, "string");
+  assert.ok(sentMsg.payload.client_message_id.length > 0);
+  assert.equal(sentMsg.payload.content, JSON.stringify({ event: "ao:shoot", data: { side: "p1", charge: 0.72 } }));
+
+  sockets[0].receive({
+    type: "message.created",
+    payload: {
+      message: {
+        room_id: "G_sync_room",
+        sender_id: 20002,
+        message_type: "custom",
+        content: JSON.stringify({ event: "ao:shoot", data: { side: "p2", charge: 0.65 } }),
+      },
+    },
+  });
+  assert.equal(received.length, 1);
+  assert.equal(received[0].type, "ao:shoot");
+  assert.equal(received[0].senderId, "20002");
+  assert.deepEqual(received[0].payload, { side: "p2", charge: 0.65 });
+
+  session.destroy();
+});
+
 async function tWait(condition) {
   for (let attempt = 0; attempt < 50; attempt++) {
     if (condition()) return;

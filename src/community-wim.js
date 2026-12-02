@@ -22,6 +22,7 @@ export function createCommunityWimClient({
   let socket;
   let attempt;
   let attemptCount = 0;
+  let sentMessageSeq = 0;
   let status = "idle";
   let joined = false;
   let released = false;
@@ -199,9 +200,39 @@ export function createCommunityWimClient({
     setStatus("closed", error);
   }
 
+  function nextClientMessageId() {
+    if (typeof globalThis.crypto?.randomUUID === "function") {
+      return globalThis.crypto.randomUUID();
+    }
+    sentMessageSeq += 1;
+    return `wim-${playerId || "u"}-${Date.now()}-${sentMessageSeq}`;
+  }
+
+  function sendEvent(event, data) {
+    if (typeof event !== "string" || !event.trim()) {
+      throw new TypeError("WIM event name must be a non-empty string");
+    }
+    if (!joined || released || !socket || socket.readyState !== WebSocketImpl.OPEN) {
+      throw new Error("The WIM chat room is disconnected");
+    }
+    const content = JSON.stringify(data === undefined ? { event } : { event, data });
+    const sent = sendRaw(socket, {
+      type: "message.send",
+      payload: {
+        room_id: roomId,
+        client_message_id: nextClientMessageId(),
+        message_type: "custom",
+        content,
+      },
+    });
+    if (!sent) throw new Error("The WIM chat room is disconnected");
+    return true;
+  }
+
   return {
     connect,
     disconnect,
+    sendEvent,
     get status() { return status; },
     get joined() { return joined; },
     get released() { return released; },

@@ -94,7 +94,7 @@ export function createSession({
     }
   }
 
-  function handleCommunityWimEvent({ event, data }) {
+  function handleCommunityWimEvent({ event, data, message }) {
     if (phase === "destroyed" || roomReleased) return;
     if (event === "game_room_apply") {
       if (!roomInfo) return;
@@ -136,6 +136,8 @@ export function createSession({
           status: 3,
           roomInfo,
           resultRules: roomInfo?.result_rules ?? [],
+          localSlot: lobbyState.localSlot,
+          players: lobbyState.players,
         },
       });
       return;
@@ -163,6 +165,9 @@ export function createSession({
         gameId,
         roundId: phase === "playing" ? round?.id : undefined,
         payload: data,
+        senderId: message?.sender_id !== undefined && message?.sender_id !== null
+          ? String(message.sender_id)
+          : undefined,
       });
     } catch (error) {
       report(error, "onMessage");
@@ -486,6 +491,13 @@ export function createSession({
   function send(type, payload, roundId) {
     if (!hasId(type) || controls.has(type)) {
       throw new TypeError("A custom message type is required");
+    }
+    if (!transport && room) {
+      if (!wimClient?.joined || roomReleased) {
+        throw new Error("The SDK is disconnected");
+      }
+      wimClient.sendEvent(type, payload);
+      return;
     }
     if (connection?.status !== "open") {
       throw new Error("The SDK is disconnected");
