@@ -83,10 +83,12 @@ export function createDuelLobby(element, title, options, dispatch, showToast) {
   });
   lineup.append(seats[0].join, versus, seats[1].join);
 
-  const details = element("div", "whack-duel-details");
+  const arena = element("div", "whack-duel-arena");
   const roster = element("div", "whack-duel-roster");
   roster.append(seats[0].info, seats[1].info);
-  details.append(roster);
+  arena.append(lineup, roster);
+
+  const details = element("div", "whack-duel-details");
 
   const controls = element("div", "whack-duel-controls");
   const readyButton = button("whack-duel-cta whack-duel-ready", communityRoom ? "报名" : "准备", { type: "ready" });
@@ -103,8 +105,10 @@ export function createDuelLobby(element, title, options, dispatch, showToast) {
   const matchStatus = element("p", "whack-duel-match-status");
   matchStatus.setAttribute("role", "status");
   matchStatus.hidden = true;
-  details.append(controls, matchStatus, error);
-  layout.append(hero, lineup, details);
+  const actions = element("div", "whack-duel-actions");
+  actions.append(controls, matchStatus, error);
+  details.append(actions);
+  layout.append(hero, arena, details);
 
   const notice = element("dialog", "whack-duel-notice-dialog");
   const content = element("div", "whack-duel-started-content");
@@ -257,8 +261,11 @@ export function createDuelLobby(element, title, options, dispatch, showToast) {
       if (iconUrl) icon.src = iconUrl;
       if (nextRules !== undefined) {
         rulesText.textContent = nextRules;
-        if (nextRules) controls.before(rules);
-        else rules.remove();
+        if (nextRules) {
+          if (rules.parentNode !== details && rules.parent !== details) actions.before(rules);
+        } else {
+          rules.remove();
+        }
       }
     },
     update(nextState) {

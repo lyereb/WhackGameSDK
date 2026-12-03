@@ -312,37 +312,37 @@
 .whack-settlement-summary-row dd { margin: 0; white-space: pre-wrap; }
 
 @media (max-height: 44rem) {
-  .whack-settlement-logo { width: 4.25rem; }
-  .whack-settlement-title { font-size: clamp(1.15rem, 5cqi, 1.5rem); }
-  .whack-settlement-status { font-size: 1rem; }
-  .whack-settlement-card { padding-block: 0.875rem; }
-  .whack-settlement-portrait,
-  .whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: clamp(3.5rem, 20cqi, 4.25rem); }
-  .whack-settlement[data-status="waiting"] .whack-settlement-score dd { font-size: clamp(2.25rem, 12cqi, 3rem); }
-  .whack-settlement[data-status="finished"] .whack-settlement-card { min-height: 11.5rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-logo { width: 4.25rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-title { font-size: clamp(1.15rem, 5cqi, 1.5rem); }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-status { font-size: 1rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-card { padding-block: 0.875rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-portrait,
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: clamp(3.5rem, 20cqi, 4.25rem); }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-score dd { font-size: clamp(2.25rem, 12cqi, 3rem); }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="finished"] .whack-settlement-card { min-height: 11.5rem; }
 }
 
 @media (orientation: landscape) and (max-height: 29rem) {
-  .whack-settlement-logo { width: 2.625rem; }
-  .whack-settlement-title { font-size: 1.0625rem; }
-  .whack-settlement-status,
-  .whack-settlement[data-status="closed"] .whack-settlement-status {
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-logo { width: 2.625rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-title { font-size: 1.0625rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-status,
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="closed"] .whack-settlement-status {
     padding: 0.22rem 0.65rem;
     font-size: 0.8125rem;
     line-height: 1.25;
   }
-  .whack-settlement-card,
-  .whack-settlement[data-status="waiting"] .whack-settlement-card { gap: 0.35rem; padding-block: 0.5rem; }
-  .whack-settlement-portrait,
-  .whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: 2.625rem; }
-  .whack-settlement-badge { width: 1.5rem; font-size: 0.75rem; }
-  .whack-settlement-player-id { font-size: 0.875rem; }
-  .whack-settlement-score { margin-top: 0; }
-  .whack-settlement-score dt { font-size: 0.75rem; line-height: 1.2; }
-  .whack-settlement-score dd,
-  .whack-settlement[data-status="waiting"] .whack-settlement-score dd { font-size: 1.625rem; }
-  .whack-settlement[data-status="finished"] .whack-settlement-card { min-height: 8rem; }
-  .whack-settlement[data-status="closed"] .whack-settlement-deck { padding-block: 0.55rem; }
-  .whack-settlement-message { gap: 0.4rem; font-size: 0.875rem; line-height: 1.3; }
-  .whack-settlement-button { min-height: 2.75rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-card,
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-card { gap: 0.35rem; padding-block: 0.5rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-portrait,
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: 2.625rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-badge { width: 1.5rem; font-size: 0.75rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-player-id { font-size: 0.875rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-score { margin-top: 0; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-score dt { font-size: 0.75rem; line-height: 1.2; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-score dd,
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-score dd { font-size: 1.625rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="finished"] .whack-settlement-card { min-height: 8rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="closed"] .whack-settlement-deck { padding-block: 0.55rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-message { gap: 0.4rem; font-size: 0.875rem; line-height: 1.3; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-button { min-height: 2.75rem; }
 }

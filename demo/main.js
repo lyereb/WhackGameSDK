@@ -6,6 +6,7 @@ const root = document.querySelector("#game");
 const serverPanel = document.querySelector("#demo-server");
 const dock = document.querySelector("#lobby-dock");
 const restoreButton = document.querySelector("#restore-lobby");
+const preview = new URLSearchParams(location.search);
 const target = 3;
 const localPlayers = [{ id: "蓝方-2048" }, { id: "红方-0724" }];
 const players = [null, null];
@@ -63,6 +64,7 @@ const transport = {
 
 const sdk = await createGameSdkFromConfig({
   root,
+  orientation: preview.get("orientation") ?? undefined,
   transport,
   lobby: {
     onAction({ type, slot }) {
@@ -104,6 +106,7 @@ const sdk = await createGameSdkFromConfig({
       container.append(play);
     },
     start({ container, payload, finish, send }) {
+      if (container.closest('[data-orientation="landscape"]')) container.append(serverPanel);
       serverPanel.hidden = false;
       const play = container.querySelector(".demo-play");
       const progress = play.querySelector("p");
@@ -171,16 +174,16 @@ restoreButton.addEventListener("click", () => {
 
 sdk.start();
 
-const preview = new URLSearchParams(location.search).get("settlement");
-if (["waiting", "finished", "closed"].includes(preview)) {
+const settlementPreview = preview.get("settlement");
+if (["waiting", "finished", "closed"].includes(settlementPreview)) {
   players[0] = localPlayers[0];
   players[1] = localPlayers[1];
   updateLobby();
   startRound();
-  if (preview === "waiting") {
+  if (settlementPreview === "waiting") {
     push("round.forceEnd", active.id);
     push("round.result", active.id, { status: "waiting", score: "1,280" });
   } else {
-    settle(preview, { scores: ["1,280", "1,060"], winnerSlot: 0 });
+    settle(settlementPreview, { scores: ["1,280", "1,060"], winnerSlot: 0 });
   }
 }

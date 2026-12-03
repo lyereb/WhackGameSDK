@@ -19,10 +19,12 @@ export function createGameSdk(options) {
 }
 
 function buildGameSdk({
-  root, gameId, game, transport, title = "游戏大厅", lobby = {}, settlement = {}, appBridge, onAppUser, onGuestRequired,
+  root, gameId, game, transport, title = "游戏大厅", orientation = "portrait", lobby = {}, settlement = {}, appBridge,
+  onAppUser, onGuestRequired,
   roomApiBaseUrl, roomWsUrl, requireCommunityRoom = false, debugEnabled = true, onMessage, onError,
 }, startupError) {
   requireRoot(root);
+  validateOrientation(orientation);
   let room;
   let resolvedRoomWsUrl;
   if (!startupError) {
@@ -80,7 +82,7 @@ function buildGameSdk({
   const trafficLog = createTrafficLog();
   const view = createView(
     root, title, { ...lobby, communityRoom: Boolean(room) || requireCommunityRoom },
-    Boolean(transport), debugEnabled ? trafficLog : undefined, inspectClose,
+    Boolean(transport), debugEnabled ? trafficLog : undefined, inspectClose, orientation,
   );
   function inspectClose() {
     try {
@@ -172,6 +174,12 @@ function buildGameSdk({
   });
 }
 
+function validateOrientation(orientation) {
+  if (orientation !== "portrait" && orientation !== "landscape") {
+    throw new TypeError('orientation must be "portrait" or "landscape"');
+  }
+}
+
 async function readSdkConfig(root, configUrl) {
   requireRoot(root);
   if (typeof configUrl !== "string" || !configUrl.trim()) {
@@ -197,13 +205,14 @@ async function readSdkConfig(root, configUrl) {
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw new TypeError("SDK configuration must be a JSON object");
   }
-  const { title, debugEnabled, lobby: lobbyConfig = {} } = config;
+  const { title, orientation, debugEnabled, lobby: lobbyConfig = {} } = config;
   if (title !== undefined && typeof title !== "string") {
     throw new TypeError("Configuration title must be a string");
   }
   if (debugEnabled !== undefined && typeof debugEnabled !== "boolean") {
     throw new TypeError("Configuration debugEnabled must be a boolean");
   }
+  if (orientation !== undefined) validateOrientation(orientation);
   if (!lobbyConfig || typeof lobbyConfig !== "object" || Array.isArray(lobbyConfig)) {
     throw new TypeError("Configuration lobby must be an object");
   }
@@ -211,15 +220,19 @@ async function readSdkConfig(root, configUrl) {
 }
 
 export async function createGameSdkFromConfig({ root, configUrl = "./sdk.config.json", lobby, ...options }) {
+  let orientation = options.orientation;
   try {
-    const { config: { gameId, title, roomApiBaseUrl, roomWsUrl, debugEnabled }, lobbyConfig, baseUrl } =
+    const { config, lobbyConfig, baseUrl } =
       await readSdkConfig(root, configUrl);
+    const { gameId, title, roomApiBaseUrl, roomWsUrl, debugEnabled } = config;
+    if (orientation === undefined) orientation = config.orientation;
     const { mode, rules, iconUrl } = lobbyConfig;
     return createGameSdk({
       ...options,
       root,
       gameId,
       title: title ?? options.title,
+      orientation,
       debugEnabled,
       roomApiBaseUrl: options.roomApiBaseUrl ?? roomApiBaseUrl,
       roomWsUrl: options.roomWsUrl ?? roomWsUrl,
@@ -234,6 +247,6 @@ export async function createGameSdkFromConfig({ root, configUrl = "./sdk.config.
     });
   } catch (error) {
     if (!options.requireCommunityRoom) throw error;
-    return buildGameSdk({ ...options, root, lobby, debugEnabled: false }, { operation: "读取大厅配置", error });
+    return buildGameSdk({ ...options, root, lobby, orientation, debugEnabled: false }, { operation: "读取大厅配置", error });
   }
 }

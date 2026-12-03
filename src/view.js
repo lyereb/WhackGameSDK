@@ -7,7 +7,7 @@ const connectionLabels = {
   closed: "服务器连接已断开",
 };
 
-export function createView(root, title, lobbyOptions, showConnection = true, trafficLog, inspectClose) {
+export function createView(root, title, lobbyOptions, showConnection = true, trafficLog, inspectClose, orientation = "portrait") {
   const document = root.ownerDocument;
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -18,6 +18,7 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
   }
 
   const shell = element("section", "whack-sdk");
+  shell.dataset.orientation = orientation;
   const unbindButtonSounds = bindButtonSounds(shell);
   const header = element("header", "whack-sdk-header");
   header.hidden = !showConnection;
@@ -93,6 +94,12 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
   let actions;
   let settlementView;
   let iconUrl = lobbyOptions.iconUrl;
+  function setScreen(name, content) {
+    shell.dataset.screen = name;
+    screen.dataset.screen = name;
+    screen.replaceChildren(content);
+  }
+
   const lobby = createDuelLobby(element, title, lobbyOptions, (action) => actions.lobbyAction(action), showToast);
   const debug = trafficLog && createDebugPanel(element, trafficLog, {
     inspectUser: () => actions.inspectAppUser(), scanBridges: () => actions.scanBridges(), inspectClose, showToast,
@@ -119,6 +126,8 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
     showToast,
     setConnection(state, canRetry = state === "closed") {
       header.hidden = false;
+      header.dataset.connection = state;
+      header.dataset.canRetry = String(Boolean(canRetry));
       status.textContent = connectionLabels[state];
       status.dataset.connection = state;
       retry.hidden = !canRetry;
@@ -134,8 +143,8 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
         debug.connection.append(header);
         lobby.toolbar.append(debug.button);
       } else header.remove();
-      screen.dataset.screen = "lobby";
-      screen.replaceChildren(lobby.element);
+      setScreen("lobby", lobby.element);
+      screen.scrollTop = 0;
     },
     updateLobby: lobby.update,
     updateRoomBranding({ title: nextTitle, iconUrl: nextIconUrl, rules }) {
@@ -158,8 +167,8 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
       if (debug?.dialog.open) debug.dialog.close();
       const container = element("div", "whack-sdk-game");
       shell.prepend(header);
-      screen.dataset.screen = "playing";
-      screen.replaceChildren(container);
+      setScreen("playing", container);
+      screen.scrollTop = 0;
       return container;
     },
     showSettlement(result) {
@@ -173,9 +182,11 @@ export function createView(root, title, lobbyOptions, showConnection = true, tra
         if (header.parentElement !== debug.connection) debug.connection.append(header);
         settlementView.element.prepend(debug.button);
       } else if (header.parentElement !== shell) shell.prepend(header);
-      screen.dataset.screen = "settlement";
-      screen.replaceChildren(settlementView.element);
-      if (oldStatus !== result.status) shell.scrollTop = 0;
+      setScreen("settlement", settlementView.element);
+      if (oldStatus !== result.status) {
+        shell.scrollTop = 0;
+        screen.scrollTop = 0;
+      }
     },
     setSettlementUpload(value, failed) { settlementView?.setUploadStatus(value, failed); },
     setCommunitySubmission(state, message) { settlementView?.setCommunitySubmission(state, message); },

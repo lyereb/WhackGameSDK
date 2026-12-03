@@ -23,6 +23,8 @@
 
 也可以直接预览[等待结果](http://127.0.0.1:4173/?settlement=waiting)、[对战结束](http://127.0.0.1:4173/?settlement=finished)和[服务器关闭](http://127.0.0.1:4173/?settlement=closed)。完整演示里，命中三次后先显示自己的得分，六秒后由模拟服务器下发双方成绩。
 
+打开[横屏演示](http://127.0.0.1:4173/?orientation=landscape)可体验横版大厅和完整流程。`orientation=landscape` 也可和 `settlement` 预览参数一起使用。
+
 运行 `npm test` 可验证局生命周期和断线恢复。演示和测试需要 Node.js 22 或更新版本。SDK 本身运行在支持 ES 模块、WebSocket 和 AbortController 的现代浏览器中。
 
 ## 安装和初始化
@@ -37,6 +39,7 @@
 {
   "version": "1.00",
   "title": "巅峰对决",
+  "orientation": "portrait",
   "lobby": {
     "mode": "duel",
     "rules": "双方准备后开始对战。\n率先达成目标者获胜。",
@@ -65,6 +68,12 @@ sdk.start();
 ```
 
 `configUrl` 默认为页面同目录的 `./sdk.config.json`。相对的 `iconUrl` 以配置文件所在目录为基准，原游戏包里可从浏览器访问的图片可以直接复用。更新已部署的 JSON 后刷新网页即可应用。找不到文件、JSON 格式有误或配置字段非法时，初始化 Promise 会拒绝，宿主可以显示错误并停止启动。
+
+### 手机横屏
+
+在 `sdk.config.json` 顶层设置 `"orientation": "landscape"`，玩家进入游戏时就会看到横版大厅。开局倒计时、游戏容器、等待结果、最终结算和服务器关闭页沿用同一方向。竖屏游戏用 `"portrait"` 或省略该字段。直接调用 `createGameSdk()` 也可传入 `orientation: "landscape"`，`createGameSdkFromConfig()` 的显式 `orientation` 参数优先于配置文件。
+
+宿主窗口已经横屏时，SDK 直接使用横向视口。宿主窗口还是竖屏时，SDK 在网页内旋转显示区域。横屏游戏应将画面挂载到 `game.prepare()` 或 `game.start()` 收到的 `container`，按容器尺寸适配。使用 Canvas 且自行处理触摸坐标时，需要把屏幕坐标换算到旋转后的 Canvas 坐标系。系统级横屏锁定由原生 App 宿主控制。
 
 ### 社群 PK 房间信息
 
@@ -234,6 +243,8 @@ const game = {
 ```
 
 `game.start(context)` 的参数包括 `container`、`gameId`、`roundId`、`payload`、`signal`、`finish(data)` 和 `send(type, payload)`。本局首次调用 `finish` 返回 `true`，结束后的调用返回 `false`。如果玩法初始化抛错或返回的 Promise 拒绝，SDK 会报告错误、停止本局并向服务器发送原因 `game-error`，随后等待结算。
+
+竖版游戏需要全屏时，可用 `.whack-sdk[data-screen="playing"]` 给玩法页外层定高。全屏样式可先写 `height: 100%`，再用 `height: 100dvh` 适配支持动态视口单位的浏览器。游戏画面和触控层按 `container` 的可用高度布局。
 
 `game.stop({ roundId, reason })` 同步释放本局的资源，例如帧循环、计时器、输入监听及引擎实例。原因值有 `game`、`server`、`result`、`game-error` 或 `destroy`。SDK 先中止本局的 `signal` 再调用 `stop`。若 `prepare` 或 `start` 包含异步加载，应将 `signal` 传给支持取消的操作，并在每次异步恢复后检查 `signal.aborted`，防止迟到的加载重新启动旧局。
 

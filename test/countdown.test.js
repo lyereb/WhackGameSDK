@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createGameSdk } from "../src/index.js";
+import { createGameSdk, createGameSdkFromConfig } from "../src/index.js";
 import { createSession } from "../src/session.js";
 import { createView } from "../src/view.js";
 
@@ -307,4 +307,70 @@ test("createView renders unified SDK countdown DOM and createGameSdk validates o
     }),
     /prepare must be a function/,
   );
+});
+
+test("SDK configuration selects the shared landscape shell and defaults to portrait", async () => {
+  const { root } = createFakeDom();
+  const options = {
+    root,
+    game: { start() {}, stop() {} },
+    transport: { connect() {}, send() {}, disconnect() {} },
+  };
+
+  function configUrl(config) {
+    const json = JSON.stringify({ gameId: "demo", ...config });
+    return `data:application/json,${encodeURIComponent(json)}`;
+  }
+
+  for (const [config, override, expected] of [
+    [{}, undefined, "portrait"],
+    [{ orientation: "landscape" }, undefined, "landscape"],
+    [{ orientation: "landscape" }, "portrait", "portrait"],
+  ]) {
+    const sdk = await createGameSdkFromConfig({ ...options, configUrl: configUrl(config), orientation: override });
+    try {
+      sdk.start();
+      const [shell] = findAll(root, (node) => node.className === "whack-sdk");
+      assert.equal(shell.dataset.orientation, expected);
+    } finally {
+      sdk.destroy();
+    }
+  }
+
+  await assert.rejects(
+    createGameSdkFromConfig({ ...options, configUrl: configUrl({ orientation: null }) }),
+    /orientation must be "portrait" or "landscape"/,
+  );
+});
+
+test("the SDK shell exposes the active screen and connection controls for layout styles", () => {
+  const { root } = createFakeDom();
+  const view = createView(root, "测试游戏", { mode: "duel" });
+  view.mount({ reconnect() {}, lobbyAction() {}, exitSettlement() {} });
+  const [shell] = root.children;
+  const [screen] = findAll(shell, (node) => node.className === "whack-sdk-screen");
+  const [header] = findAll(shell, (node) => node.className === "whack-sdk-header");
+  const [retry] = findAll(header, (node) => node.tagName === "BUTTON");
+
+  view.showLobby();
+  assert.equal(shell.dataset.screen, "lobby");
+  assert.equal(screen.dataset.screen, "lobby");
+
+  const container = view.showGame();
+  assert.equal(shell.dataset.screen, "playing");
+  assert.equal(screen.dataset.screen, "playing");
+  assert.equal(container, screen.children[0]);
+
+  view.setConnection("open");
+  assert.equal(header.dataset.connection, "open");
+  assert.equal(header.dataset.canRetry, "false");
+  assert.equal(retry.hidden, true);
+  view.setConnection("open", true);
+  assert.equal(header.dataset.canRetry, "true");
+  assert.equal(retry.hidden, false);
+
+  view.showSettlement({ status: "closed", players: [null, null], localSlot: 0 });
+  assert.equal(shell.dataset.screen, "settlement");
+  assert.equal(screen.dataset.screen, "settlement");
+  view.destroy();
 });

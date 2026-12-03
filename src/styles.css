@@ -1,7 +1,7 @@
 @import "./duel-lobby.css";
 @import "./duel-settlement.css";
 
-.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) {
+.whack-sdk:is([data-screen="lobby"], [data-screen="settlement"]) {
   position: fixed;
   z-index: 1000;
   inset: 0;
@@ -10,14 +10,14 @@
   min-height: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  padding: var(--whack-safe-area-top) env(safe-area-inset-right, 0px)
-    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  padding: var(--whack-safe-area-top) var(--whack-safe-area-right)
+    var(--whack-safe-area-bottom) var(--whack-safe-area-left);
   border: 0;
   border-radius: 0;
   background: #f4f8fb;
 }
 
-.whack-sdk:has(> [data-screen="lobby"]) {
+.whack-sdk[data-screen="lobby"] {
   padding-top: var(--whack-lobby-top-inset, var(--whack-safe-area-top));
 }
 
@@ -48,12 +48,12 @@
 .whack-duel-controls,
 .whack-settlement-buttons { display: grid; gap: 7%; }
 
-.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) .whack-sdk-header {
+.whack-sdk:is([data-screen="lobby"], [data-screen="settlement"]) .whack-sdk-header {
   border-color: #e0e7ef;
   background: #f4f8fb;
 }
 
-.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) > .whack-sdk-header:has([data-connection="open"]):not(:has(button:not([hidden]))) {
+.whack-sdk:is([data-screen="lobby"], [data-screen="settlement"]) > .whack-sdk-header[data-connection="open"][data-can-retry="false"] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -65,15 +65,18 @@
 }
 
 .whack-sdk:has(.whack-settlement[data-status="closed"]) > .whack-sdk-header { display: none; }
-.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) .whack-sdk-status { color: #45566b; }
-.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) .whack-sdk-error { color: #a22d28; }
-.whack-sdk:has(> :is([data-screen="lobby"], [data-screen="settlement"])) .whack-sdk-button-secondary {
+.whack-sdk:is([data-screen="lobby"], [data-screen="settlement"]) .whack-sdk-status { color: #45566b; }
+.whack-sdk:is([data-screen="lobby"], [data-screen="settlement"]) .whack-sdk-error { color: #a22d28; }
+.whack-sdk:is([data-screen="lobby"], [data-screen="settlement"]) .whack-sdk-button-secondary {
   color: #45566b;
   border-color: #a2b1c1;
 }
 
 .whack-sdk {
   --whack-safe-area-top: env(safe-area-inset-top, 0px);
+  --whack-safe-area-right: env(safe-area-inset-right, 0px);
+  --whack-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --whack-safe-area-left: env(safe-area-inset-left, 0px);
   --duel-section-gap: 1.75rem;
   --duel-detail-gap: 1.5rem;
   --duel-hero-gap: 1.25rem;
@@ -93,6 +96,8 @@
   color: var(--whack-ink);
   font: 1rem/1.55 system-ui, sans-serif;
 }
+
+.whack-duel-actions { display: contents; }
 
 .whack-sdk-header {
   display: flex;
@@ -182,7 +187,7 @@
 .whack-sdk-toast {
   position: fixed;
   z-index: 2;
-  inset: auto 1rem max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem)) 1rem;
+  inset: auto 1rem max(1.25rem, calc(var(--whack-safe-area-bottom) + 0.75rem)) 1rem;
   box-sizing: border-box;
   width: max-content;
   max-width: calc(100% - 2rem);
@@ -296,14 +301,14 @@
 }
 
 @media (max-height: 44rem) {
-  .whack-sdk {
+  .whack-sdk:not([data-orientation="landscape"]) {
     --duel-section-gap: 0.9375rem;
     --duel-detail-gap: 1rem;
     --duel-hero-gap: 0.9375rem;
     --duel-page-padding: 0.25rem;
   }
 
-  .whack-duel-layout {
+  .whack-sdk:not([data-orientation="landscape"]) .whack-duel-layout {
     --duel-section-gap: 0.625rem;
     --duel-detail-gap: 0.375rem;
     --duel-hero-gap: 0.5rem;
@@ -312,16 +317,381 @@
 }
 
 @media (orientation: landscape) and (max-height: 29rem) {
-  .whack-sdk {
+  .whack-sdk:not([data-orientation="landscape"]) {
     --duel-section-gap: 0.75rem;
     --duel-detail-gap: 0.6875rem;
     --duel-hero-gap: 0.5rem;
     --duel-page-padding: 0.5rem;
   }
 
-  .whack-duel-layout {
+  .whack-sdk:not([data-orientation="landscape"]) .whack-duel-layout {
     --duel-section-gap: 0.3125rem;
     --duel-detail-gap: 0.25rem;
     --duel-hero-gap: 0.375rem;
   }
+}
+
+.whack-sdk[data-orientation="landscape"]:not([data-minimized]) {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  height: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--whack-safe-area-top) var(--whack-safe-area-right)
+    var(--whack-safe-area-bottom) var(--whack-safe-area-left);
+  border: 0;
+  border-radius: 0;
+}
+
+.whack-sdk[data-orientation="landscape"] > .whack-sdk-screen {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.whack-sdk[data-orientation="landscape"] > .whack-sdk-screen:is([data-screen="lobby"], [data-screen="settlement"]) {
+  container-type: size;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: #f2f6fb;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel::before {
+  inset: 0;
+  height: auto;
+  background:
+    radial-gradient(58% 76% at 18% 24%, rgba(74, 154, 238, 0.16), transparent 72%),
+    radial-gradient(52% 72% at 84% 26%, rgba(226, 108, 100, 0.12), transparent 72%),
+    linear-gradient(180deg, rgba(227, 240, 253, 0.6) 0%, rgba(242, 246, 251, 0) 68%);
+  mask-image: none;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-toolbar {
+  position: relative;
+  inset: auto;
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: clamp(0.4rem, 1.2cqi, 0.75rem);
+  padding: clamp(0.45rem, 2.2cqb, 0.85rem) clamp(0.75rem, 2.5cqi, 1.5rem) 0;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-window {
+  width: clamp(2.15rem, min(5cqi, 10.5cqb), 2.75rem);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-toolbar > .whack-duel-log-button {
+  grid-area: 1 / 2;
+  padding: clamp(0.28rem, 1.2cqb, 0.4rem) clamp(0.65rem, 1.5cqi, 0.9rem);
+  border-color: #bcc9d8;
+  background: rgba(255, 255, 255, 0.84);
+  font-size: clamp(0.75rem, min(1.5cqi, 3.2cqb), 0.875rem);
+  line-height: 1.2;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-exit { grid-column: 3; }
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-layout {
+  container-type: normal;
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  column-gap: clamp(1rem, 3.2cqi, 2.5rem);
+  row-gap: clamp(0.5rem, 2.6cqb, 1rem);
+  width: min(100%, 60rem);
+  min-height: 0;
+  padding: clamp(0.35rem, 2cqb, 0.9rem) clamp(0.9rem, 3.4cqi, 2.25rem) clamp(0.65rem, 3cqb, 1.25rem);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-arena {
+  --duel-seat-size: clamp(3.75rem, min(14.5cqi, 31cqb), 8rem);
+  --duel-vs-size: clamp(1.9rem, min(7cqi, 15cqb), 4rem);
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: center;
+  display: grid;
+  justify-items: center;
+  row-gap: clamp(0.45rem, 2.4cqb, 0.95rem);
+  padding: clamp(0.75rem, 4.2cqb, 1.75rem) clamp(0.65rem, 2.2cqi, 1.5rem);
+  border: 1px solid rgba(203, 219, 236, 0.92);
+  border-radius: clamp(1rem, 4cqb, 1.5rem);
+  background: linear-gradient(
+    135deg,
+    rgba(234, 245, 255, 0.9) 0%,
+    rgba(255, 255, 255, 0.94) 50%,
+    rgba(255, 241, 239, 0.9) 100%
+  );
+  box-shadow:
+    0 0.65rem 1.75rem rgba(38, 66, 98, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.whack-sdk[data-orientation="landscape"] :is(.whack-duel-lineup, .whack-duel-roster) {
+  grid-template-columns:
+    minmax(0, var(--duel-seat-size))
+    minmax(0, var(--duel-vs-size))
+    minmax(0, var(--duel-seat-size));
+  justify-content: center;
+  column-gap: clamp(0.4rem, 1.5cqi, 1.1rem);
+  width: 100%;
+  margin-inline: 0;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-lineup { align-items: center; }
+.whack-sdk[data-orientation="landscape"] .whack-duel-seat { flex-shrink: 0; }
+.whack-sdk[data-orientation="landscape"] .whack-duel-versus img { height: auto; object-fit: contain; }
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-avatar {
+  font-size: clamp(1.25rem, min(5cqi, 10cqb), 2.75rem);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-player-info {
+  min-height: 0;
+  height: 100%;
+  gap: clamp(0.14rem, 0.6cqb, 0.25rem);
+  line-height: 1.25;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-player-id {
+  -webkit-line-clamp: 1;
+  font-size: clamp(0.875rem, min(2.1cqi, 4.4cqb), 1.3rem);
+  line-height: 1.2;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-player-id[data-empty="true"] {
+  font-size: clamp(0.75rem, min(1.65cqi, 3.4cqb), 0.95rem);
+  line-height: 1.3;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-player-meta {
+  gap: 0.22rem;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-player-host {
+  padding: 0.06rem 0.4rem;
+  font-size: clamp(0.6875rem, min(1.35cqi, 2.9cqb), 0.8125rem);
+  white-space: nowrap;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-player-ready {
+  font-size: clamp(0.72rem, min(1.45cqi, 3.1cqb), 0.875rem);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-player-info::after {
+  width: clamp(1.35rem, 3.2cqi, 2.25rem);
+  height: 3px;
+  margin-top: auto;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-hero {
+  grid-column: 2;
+  grid-row: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-self: stretch;
+  justify-items: start;
+  align-self: end;
+  align-items: center;
+  gap: clamp(0.6rem, 1.7cqi, 1rem);
+  min-width: 0;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-logo {
+  width: clamp(2.65rem, min(7.2cqi, 15.5cqb), 4.35rem);
+  flex-shrink: 0;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-heading {
+  text-align: left;
+  color: #2b3a4d;
+  font-size: clamp(1.0625rem, min(3cqi, 6.2cqb), 1.75rem);
+  line-height: 1.2;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-details {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  gap: clamp(0.5rem, 2.8cqb, 0.95rem);
+  min-width: 0;
+  min-height: 0;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-rules {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.2rem, 1cqb, 0.4rem);
+  padding: clamp(0.5rem, 2.3cqb, 0.85rem) clamp(0.75rem, 2cqi, 1.1rem);
+  border: 1px solid rgba(206, 220, 235, 0.92);
+  border-radius: clamp(0.75rem, 3cqb, 1.1rem);
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 0.3rem 0.9rem rgba(46, 68, 94, 0.05);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-rules-heading {
+  text-align: left;
+  color: #36699c;
+  font-size: clamp(0.75rem, min(1.55cqi, 3.3cqb), 0.92rem);
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-rules-text {
+  --duel-rules-leading: 1.48;
+  block-size: auto;
+  min-height: 0;
+  max-height: clamp(3.2rem, 23cqb, 7.5rem);
+  text-align: left;
+  color: #46576c;
+  font-size: clamp(0.78rem, min(1.7cqi, 3.6cqb), 0.96rem);
+  font-weight: 500;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-actions {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-controls {
+  gap: clamp(0.5rem, 1.5cqi, 0.85rem);
+  width: 100%;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-controls[data-count="1"] {
+  width: 100%;
+  margin-inline: 0;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-cta {
+  min-height: clamp(2.45rem, 11.5cqb, 3.25rem);
+  padding: 0.4rem 1.15rem;
+  font-size: clamp(0.9375rem, min(2.1cqi, 4.4cqb), 1.125rem);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-match-status {
+  justify-self: stretch;
+  padding: 0.4rem 0.9rem;
+  font-size: clamp(0.8125rem, min(1.7cqi, 3.6cqb), 0.95rem);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-duel-error {
+  text-align: left;
+  font-size: clamp(0.75rem, min(1.5cqi, 3.2cqb), 0.875rem);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-settlement {
+  grid-template-rows: auto;
+  min-height: 100%;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-settlement::before {
+  inset: 0;
+  height: auto;
+  background:
+    radial-gradient(58% 76% at 18% 24%, rgba(74, 154, 238, 0.14), transparent 72%),
+    radial-gradient(52% 72% at 84% 26%, rgba(226, 108, 100, 0.1), transparent 72%),
+    linear-gradient(180deg, rgba(227, 240, 253, 0.55) 0%, rgba(242, 246, 251, 0) 68%);
+  mask-image: none;
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-settlement-body {
+  container-type: normal;
+  --duel-hero-gap: clamp(0.3rem, 1.4cqb, 0.6rem);
+  --duel-detail-gap: clamp(0.45rem, 2cqb, 0.85rem);
+  column-gap: clamp(1rem, 3.2cqi, 2.5rem);
+  row-gap: clamp(0.4rem, 2cqb, 0.9rem);
+  width: min(100%, 62rem);
+  padding: clamp(2.5rem, 9cqb, 3.25rem) clamp(0.9rem, 3.4cqi, 2.25rem) clamp(0.65rem, 3cqb, 1.25rem);
+  grid-template:
+    "brand deck" minmax(max-content, 1fr)
+    "details deck" minmax(max-content, 1fr)
+    / minmax(0, 0.9fr) minmax(0, 1.45fr);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-settlement-brand { grid-area: brand; }
+.whack-sdk[data-orientation="landscape"] .whack-settlement-logo { width: clamp(2.75rem, min(8cqi, 16cqb), 5.25rem); }
+.whack-sdk[data-orientation="landscape"] .whack-settlement-title {
+  font-size: clamp(1.0625rem, min(3cqi, 6cqb), 1.75rem);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-settlement-deck { grid-area: deck; gap: clamp(0.5rem, 1.8cqi, 0.9rem); }
+.whack-sdk[data-orientation="landscape"] .whack-settlement-details { grid-area: details; }
+.whack-sdk[data-orientation="landscape"] .whack-settlement-card { gap: clamp(0.35rem, 1.6cqb, 0.65rem); padding: clamp(0.65rem, 2.8cqb, 1rem) clamp(0.5rem, 1.4cqi, 0.85rem); }
+.whack-sdk[data-orientation="landscape"] .whack-settlement[data-status="finished"] .whack-settlement-card {
+  min-height: clamp(8rem, 42cqb, 14rem);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-settlement-portrait {
+  width: clamp(2.625rem, min(8.5cqi, 17cqb), 5rem);
+}
+
+.whack-sdk[data-orientation="landscape"] :is(.whack-settlement-status, .whack-settlement-message, .whack-settlement-player-id) {
+  font-size: clamp(0.8125rem, min(1.85cqi, 3.9cqb), 1.125rem);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-settlement-score dd {
+  font-size: clamp(1.35rem, min(3.6cqi, 7.2cqb), 2.5rem);
+}
+
+.whack-sdk[data-orientation="landscape"] .whack-settlement-button {
+  min-height: clamp(2.45rem, 11.5cqb, 3.15rem);
+  font-size: clamp(0.875rem, min(2cqi, 4.2cqb), 1.125rem);
+  white-space: nowrap;
+}
+
+@media (orientation: portrait) {
+  .whack-sdk[data-orientation="landscape"] {
+    --whack-safe-area-top: env(safe-area-inset-right, 0px);
+    --whack-safe-area-right: env(safe-area-inset-bottom, 0px);
+    --whack-safe-area-bottom: env(safe-area-inset-left, 0px);
+    --whack-safe-area-left: env(safe-area-inset-top, 0px);
+  }
+
+  .whack-sdk[data-orientation="landscape"]:not([data-minimized]) {
+    inset: 0 auto auto 100%;
+    width: 100dvh;
+    height: 100dvw;
+    transform: rotate(90deg);
+    transform-origin: top left;
+  }
+
+  .whack-sdk[data-orientation="landscape"][data-minimized] {
+    inset: auto auto max(0.75rem, env(safe-area-inset-bottom, 0px)) max(0.75rem, env(safe-area-inset-left, 0px));
+    transform: rotate(90deg) translateX(-100%);
+    transform-origin: bottom left;
+  }
+
+  /* Modal dialogs are in the document's top layer, outside the shell transform. */
+  .whack-sdk[data-orientation="landscape"] > dialog[open] {
+    position: fixed;
+    inset: 50% auto auto 50%;
+    max-width: calc(100dvh - 2rem);
+    max-height: calc(100dvw - 2rem);
+    margin: 0;
+    translate: -50% -50%;
+    rotate: 90deg;
+  }
+
+  .whack-sdk[data-orientation="landscape"] > .whack-duel-notice-dialog {
+    width: min(calc(100dvh - 2rem), 22rem);
+  }
+  .whack-sdk[data-orientation="landscape"] > .whack-duel-log-dialog {
+    width: min(calc(100dvh - 2rem), 64rem);
+    height: calc(100dvw - 2rem);
+  }
+  .whack-sdk[data-orientation="landscape"] > dialog > .whack-sdk-toast { position: absolute; }
 }

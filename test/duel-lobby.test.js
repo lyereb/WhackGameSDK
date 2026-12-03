@@ -271,3 +271,30 @@ test("lobby exit button opens confirmation dialog, backdrop closes it, and confi
   assert.equal(lobby.exitConfirm.open, false);
   assert.deepEqual(dispatched, [{ type: "exit" }]);
 });
+
+test("updateBranding inserts and updates rules inside details before actions, never inside actions", () => {
+  const lobby = createDuelLobby(
+    createFakeElement,
+    "默认标题",
+    { communityRoom: true },
+    () => {},
+  );
+  const [details] = byClass(lobby.element, "whack-duel-details");
+  const [actions] = byClass(lobby.element, "whack-duel-actions");
+  assert.equal(byClass(lobby.element, "whack-duel-rules").length, 0);
+
+  lobby.updateBranding({ title: "色块大战", rules: "操作你的角色开始对地图染色！" });
+  const [rules] = byClass(lobby.element, "whack-duel-rules");
+  assert.equal(rules.parent, details);
+  assert.equal(details.children.indexOf(rules), details.children.indexOf(actions) - 1);
+  assert.equal(byClass(actions, "whack-duel-rules").length, 0);
+
+  // Repeated branding updates do not duplicate or reparent rules.
+  lobby.updateBranding({ rules: "抢占更多的复活点！" });
+  assert.equal(byClass(details, "whack-duel-rules").length, 1);
+  assert.equal(byClass(actions, "whack-duel-rules").length, 0);
+
+  // Clearing rules removes the section cleanly.
+  lobby.updateBranding({ rules: "" });
+  assert.equal(byClass(lobby.element, "whack-duel-rules").length, 0);
+});
