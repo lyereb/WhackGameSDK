@@ -1,13 +1,13 @@
 # 网页游戏 SDK 接入指南
 
-适用版本 0.1.9。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
+适用版本 0.1.44。SDK 提供服务器通信入口、游戏大厅和结算页。每个游戏实现进入玩法与停止玩法两个回调。社群 PK 的游戏 ID 由开局链接提供。
 
 ## 新游戏接入清单
 
 1. 从原游戏的核心玩法中提炼出**一局独立、能在约定时限内结束的双人 PK**。按[游戏端 PK 玩法](#游戏端-pk-玩法)定义玩法目标、双方条件、计时、结束条件和成绩规则。
 2. 按[安装和初始化](#安装和初始化)接入 SDK 并配置 `sdk.config.json`，通过[游戏生命周期](#游戏生命周期)接入 PK 局，验证两端开局、正常完成、到时结束和成绩提交。
 3. **统一打包是必做项，静态游戏也要接入。** 将 SDK 自带的 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录，随项目源码保留。按[统一打包与游戏版本](#统一打包与游戏版本)准备发布目录。
-4. 在游戏项目运行 `打包游戏.cmd --no-pause`。验收时确认同时生成 `release/Game-test.zip` 和 `release/Game.zip`，两包包含完整的游戏运行文件和 SDK 资源，版本号正确，API、WIM 和调试入口分别对应测试与正式环境。
+4. 在游戏项目运行 `打包游戏.cmd --no-pause`。验收时确认同时生成 `release/Game-test.zip` 和 `release/Game.zip`，两包包含完整的游戏运行文件和 SDK 资源，版本号正确，API、WIM 和调试入口分别对应测试与正式环境。正式包的 `index.html` 须包含下文的统计脚本标签，测试包须移除该标签。
 
 ## 游戏端 PK 玩法
 
@@ -29,7 +29,7 @@
 
 ## 安装和初始化
 
-在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.38.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
+在 SDK 项目目录执行 `npm pack` 生成 `whack-game-sdk-0.1.44.tgz`。游戏项目可以执行 `npm install <压缩包路径>`，再通过现有前端构建工具引入 SDK。原生浏览器项目也可以将 `src/` 发布为静态资源，通过相对路径引入 `index.js` 和 `styles.css`。
 
 ### 从配置文件初始化
 
@@ -162,6 +162,12 @@ sdk.start();
 1. 将 SDK 根目录的 [打包游戏.cmd](./打包游戏.cmd) 复制到游戏项目根目录。文件使用 Windows 自带的 PowerShell 和 .NET 压缩功能，单独复制这一个文件即可运行。
 2. 在游戏自己的 `sdk.config.json` 中维护版本，省略 `version` 时使用 `"1.00"`。脚本默认读取项目根目录的 `sdk.config.json`，并使用 `dist` 作为发布目录。构建游戏后，确认发布目录中有 `index.html` 以及页面用到的游戏脚本、样式、资源和 SDK 文件。静态游戏可在打包脚本的构建步骤中直接将这些运行文件复制到发布目录。
 3. 双击复制过来的 `打包游戏.cmd`，一次生成两个 ZIP。测试包 `release/Game-test.zip` 的 HTTP 和 WIM 地址分别是 `https://api-test.whackgroup.com` 和 `wss://api-test.whackgroup.com/im/ws`，大厅调试入口开启。正式包 `release/Game.zip` 的地址分别是 `https://api.whackgroup.com` 和 `wss://api.whackgroup.com/ws`，大厅调试入口关闭。两包的 `sdk.config.json`、`version.json` 与 `index.html` 同级。上传对应环境的 ZIP 并解压到静态站点目录。
+
+统一打包脚本会在正式包的 `index.html` 中加入以下统计标签，并从测试包入口移除已有的同一统计脚本标签。已接入的游戏可将 SDK 中的 `打包游戏.cmd` 更新到各自项目中，保留项目自己的构建命令和路径配置。使用自定义打包流程时，在正式包的 `index.html` 中加入以下标签。
+
+```html
+<script src="https://h5-app.whackgroup.com/games/baidu.total.js"></script>
+```
 
 游戏使用其他目录时，修改复制件顶部的 `WHACK_PACK_CONFIG`、`WHACK_PACK_SOURCE`、`WHACK_PACK_TEST_ARCHIVE` 或 `WHACK_PACK_ARCHIVE`。这些路径以复制件所在目录为基准，两个 ZIP 放在发布目录外。配置在 `public/sdk.config.json` 的游戏，将 `WHACK_PACK_CONFIG` 改成该路径即可。环境 API 和 WIM 地址随 ZIP 内的配置文件发布，源配置和构建目录的配置可继续用于本地开发。游戏调用 SDK 时显式传入的 `roomApiBaseUrl` 或 `roomWsUrl` 会覆盖包内对应配置。
 

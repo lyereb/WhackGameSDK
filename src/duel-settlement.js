@@ -106,6 +106,7 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
     retry.hidden = true;
     buttons.append(retry);
   } else if (upload) buttons.append(upload);
+  buttons.dataset.count = upload && !retry ? "2" : "1";
   buttons.append(button(
     "whack-settlement-button whack-settlement-exit", summary ? "返回大厅" : "退出游戏", actions.exitSettlement,
   ));
@@ -143,6 +144,7 @@ export function createDuelSettlement(element, { title, iconUrl, actions, result 
     setCommunitySubmission(state, message) {
       if (!retry) return;
       retry.hidden = state !== "failed";
+      buttons.dataset.count = retry.hidden ? "1" : "2";
       submission.hidden = false;
       submission.textContent = state === "submitting" ? "正在提交成绩…" : message;
     },

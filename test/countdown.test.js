@@ -374,3 +374,26 @@ test("the SDK shell exposes the active screen and connection controls for layout
   assert.equal(screen.dataset.screen, "settlement");
   view.destroy();
 });
+
+test("settlement layout tracks the number of visible actions", () => {
+  const { root } = createFakeDom();
+  const view = createView(root, "测试游戏", { mode: "duel" });
+  view.mount({ reconnect() {}, lobbyAction() {}, exitSettlement() {}, retryCommunitySubmission() {} });
+  const players = [{ name: "A" }, { name: "B" }];
+  const getButtons = () => findAll(root, (node) => node.className === "whack-settlement-buttons")[0];
+
+  view.showSettlement({ status: "waiting", players, localSlot: 0, scores: [undefined, undefined] });
+  assert.equal(getButtons().dataset.count, "1");
+  assert.equal(getButtons().children[0].hidden, true);
+  view.setCommunitySubmission("failed", "提交失败");
+  assert.equal(getButtons().dataset.count, "2");
+  assert.equal(getButtons().children[0].hidden, false);
+  view.setCommunitySubmission("submitting");
+  assert.equal(getButtons().dataset.count, "1");
+  assert.equal(getButtons().children[0].hidden, true);
+
+  view.showSettlement({ status: "finished", players, localSlot: 0, scores: [undefined, undefined] });
+  assert.equal(getButtons().dataset.count, "1");
+  assert.equal(getButtons().children.length, 1);
+  view.destroy();
+});

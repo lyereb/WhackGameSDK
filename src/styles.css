@@ -99,6 +99,9 @@
 
 .whack-duel-actions { display: contents; }
 
+/* Keep native modals centered when the game resets margins. */
+.whack-sdk > dialog { margin: auto; }
+
 .whack-sdk-header {
   display: flex;
   flex-wrap: wrap;
@@ -610,11 +613,13 @@
 
 .whack-sdk[data-orientation="landscape"] .whack-settlement-body {
   container-type: normal;
-  --duel-hero-gap: clamp(0.3rem, 1.4cqb, 0.6rem);
-  --duel-detail-gap: clamp(0.45rem, 2cqb, 0.85rem);
+  --duel-hero-gap: 0.4rem;
+  --duel-detail-gap: 0.65rem;
+  gap: 0.5rem 1.25rem;
   column-gap: clamp(1rem, 3.2cqi, 2.5rem);
   row-gap: clamp(0.4rem, 2cqb, 0.9rem);
   width: min(100%, 62rem);
+  padding: 2.5rem 1rem 0.75rem;
   padding: clamp(2.5rem, 9cqb, 3.25rem) clamp(0.9rem, 3.4cqi, 2.25rem) clamp(0.65rem, 3cqb, 1.25rem);
   grid-template:
     "brand deck" minmax(max-content, 1fr)
@@ -622,8 +627,15 @@
     / minmax(0, 0.9fr) minmax(0, 1.45fr);
 }
 
+@supports (height: 1cqb) {
+  .whack-sdk[data-orientation="landscape"] .whack-settlement-body {
+    --duel-hero-gap: clamp(0.3rem, 1.4cqb, 0.6rem);
+    --duel-detail-gap: clamp(0.45rem, 2cqb, 0.85rem);
+  }
+}
+
 .whack-sdk[data-orientation="landscape"] .whack-settlement-brand { grid-area: brand; }
-.whack-sdk[data-orientation="landscape"] .whack-settlement-logo { width: clamp(2.75rem, min(8cqi, 16cqb), 5.25rem); }
+.whack-sdk[data-orientation="landscape"] .whack-settlement-logo { width: 3.5rem; width: clamp(2.75rem, min(8cqi, 16cqb), 5.25rem); }
 .whack-sdk[data-orientation="landscape"] .whack-settlement-title {
   font-size: clamp(1.0625rem, min(3cqi, 6cqb), 1.75rem);
 }
@@ -632,10 +644,12 @@
 .whack-sdk[data-orientation="landscape"] .whack-settlement-details { grid-area: details; }
 .whack-sdk[data-orientation="landscape"] .whack-settlement-card { gap: clamp(0.35rem, 1.6cqb, 0.65rem); padding: clamp(0.65rem, 2.8cqb, 1rem) clamp(0.5rem, 1.4cqi, 0.85rem); }
 .whack-sdk[data-orientation="landscape"] .whack-settlement[data-status="finished"] .whack-settlement-card {
+  min-height: 8rem;
   min-height: clamp(8rem, 42cqb, 14rem);
 }
 
 .whack-sdk[data-orientation="landscape"] .whack-settlement-portrait {
+  width: 3.5rem;
   width: clamp(2.625rem, min(8.5cqi, 17cqb), 5rem);
 }
 
@@ -663,6 +677,8 @@
 
   .whack-sdk[data-orientation="landscape"]:not([data-minimized]) {
     inset: 0 auto auto 100%;
+    width: 100vh;
+    height: 100vw;
     width: 100dvh;
     height: 100dvw;
     transform: rotate(90deg);

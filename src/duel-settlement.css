@@ -17,6 +17,7 @@
   position: absolute;
   z-index: -1;
   inset: 0 0 auto;
+  height: clamp(12rem, 33vh, 23rem);
   height: clamp(12rem, 33dvh, 23rem);
   background: url("./assets/duel/background.jpg") center top / 100% 310% no-repeat;
   mask-image: linear-gradient(#000 90%, transparent);
@@ -40,6 +41,7 @@
 .whack-settlement-logo {
   display: grid;
   place-items: center;
+  width: 5.5rem;
   width: clamp(4.6rem, 25cqi, 7.25rem);
   aspect-ratio: 1.055;
   background: url("./assets/duel/icon-frame.png") center / contain no-repeat;
@@ -54,6 +56,7 @@
 
 .whack-settlement-title {
   margin: 0;
+  font-size: 1.5rem;
   font-size: clamp(1.4rem, 5.9cqi, 2rem);
   font-weight: 800;
   line-height: 1.25;
@@ -69,13 +72,14 @@
   border-radius: 5rem;
   background: #e7edf4;
   color: var(--whack-settlement-muted);
+  font-size: 1rem;
   font-size: clamp(0.85rem, 3.85cqi, 1.1rem);
   font-weight: 700;
 }
 
 .whack-settlement-status::before {
   width: 0.68rem;
-  aspect-ratio: 1;
+  height: 0.68rem;
   border-radius: 50%;
   background: #768397;
   content: "";
@@ -90,6 +94,7 @@
 .whack-settlement[data-outcome="draw"] .whack-settlement-status::before { background: #477bc2; }
 .whack-settlement[data-status="closed"] .whack-settlement-status {
   color: #465165;
+  font-size: 1.125rem;
   font-size: clamp(1rem, 4.6cqi, 1.25rem);
 }
 
@@ -106,8 +111,10 @@
   align-content: start;
   gap: 0.65rem;
   min-width: 0;
+  padding: 1.125rem 0.75rem;
   padding: clamp(1rem, 5cqi, 1.6rem) clamp(0.5rem, 2cqi, 1rem);
   border: 1px solid #e4eaf1;
+  border-radius: 1.125rem;
   border-radius: clamp(1rem, 5cqi, 1.5rem);
   background: #eaf0f5;
   text-align: center;
@@ -121,6 +128,7 @@
 }
 
 .whack-settlement[data-status="finished"] .whack-settlement-card {
+  min-height: 15rem;
   min-height: clamp(12rem, 72cqi, 18rem);
   box-shadow: 0 0.45rem 1rem #53698519;
 }
@@ -141,11 +149,15 @@
 
 .whack-settlement-portrait {
   position: relative;
+  width: 4.75rem;
   width: clamp(3.3rem, 22cqi, 6rem);
   max-width: 95%;
 }
 
-.whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: clamp(4.5rem, 28cqi, 7rem); }
+.whack-settlement[data-status="waiting"] .whack-settlement-portrait {
+  width: 6rem;
+  width: clamp(4.5rem, 28cqi, 7rem);
+}
 
 .whack-settlement-avatar {
   position: relative;
@@ -153,11 +165,16 @@
   display: block;
   overflow: hidden;
   width: 100%;
-  aspect-ratio: 1;
   border: 2px solid var(--settle-seat);
   border-radius: 50%;
   background: #a5b0c1 url("./assets/settlement/avatar.png") center / 109% 109% no-repeat;
   box-shadow: inset 0 0 0 3px #f4f8fc;
+}
+
+.whack-settlement-avatar::before {
+  display: block;
+  padding-bottom: 100%;
+  content: "";
 }
 
 .whack-settlement-avatar-image {
@@ -175,7 +192,7 @@
   display: grid;
   place-items: center;
   width: 2rem;
-  aspect-ratio: 1;
+  height: 2rem;
   border: 1px solid #7d8ba0;
   border-radius: 50%;
   background: #fdfefe;
@@ -200,21 +217,34 @@
   min-width: 0;
   max-width: 100%;
   margin: 0;
+  font-size: 1rem;
   font-size: clamp(0.95rem, 4.4cqi, 1.35rem);
   font-weight: 750;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
+.whack-settlement[data-status="finished"] .whack-settlement-player-id {
+  display: -webkit-box;
+  min-height: 2.5em;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .whack-settlement-score { display: grid; gap: 0.15rem; min-width: 0; max-width: 100%; margin: 0.35rem 0 0; }
 .whack-settlement-score dt {
   color: var(--whack-settlement-muted);
+  font-size: 0.875rem;
   font-size: clamp(0.85rem, 3.6cqi, 1.05rem);
   font-weight: 650;
 }
 
 .whack-settlement-score dd {
   margin: 0;
+  font-size: 2rem;
   font-size: clamp(1.5rem, 10cqi, 3.25rem);
   font-variant-numeric: tabular-nums;
   font-weight: 800;
@@ -225,6 +255,7 @@
 
 .whack-settlement[data-status="waiting"] .whack-settlement-score dd {
   color: #216dc8;
+  font-size: 3.25rem;
   font-size: clamp(2.5rem, 16cqi, 4.5rem);
 }
 .whack-settlement-card[data-outcome="win"] .whack-settlement-score dd { color: #0667c7; }
@@ -233,12 +264,14 @@
 .whack-settlement[data-status="closed"] .whack-settlement-deck {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: start;
+  padding: 1rem 0.35rem;
   padding: clamp(0.75rem, 4cqi, 1.5rem) 0.35rem;
   border-radius: 1.25rem;
   background: #eaf0f5;
 }
 .whack-settlement[data-status="closed"] .whack-settlement-card { border: 0; background: transparent; }
 .whack-settlement-disconnect {
+  width: 2.75rem;
   width: clamp(2rem, 12cqi, 3.5rem);
   aspect-ratio: 126 / 101;
   align-self: center;
@@ -251,13 +284,14 @@
   gap: 0.8rem;
   color: var(--whack-settlement-muted);
   text-align: center;
+  font-size: 0.9375rem;
   font-size: clamp(0.875rem, 4cqi, 1.15rem);
   font-weight: 650;
 }
 .whack-settlement-message p { margin: 0; }
 .whack-settlement-dots {
   width: 0.65rem;
-  aspect-ratio: 1;
+  height: 0.65rem;
   border-radius: 50%;
   background: #317ed6;
   box-shadow: -1.35rem 0 #c4ceda, 1.35rem 0 #c4ceda;
@@ -270,18 +304,20 @@
   text-align: center;
 }
 .whack-settlement-buttons { grid-template-columns: 1.14fr 1fr; }
-.whack-settlement-buttons:has(> .whack-settlement-button:only-child, > .whack-settlement-button[hidden]) {
+.whack-settlement-buttons[data-count="1"] {
   grid-template-columns: minmax(0, 1fr);
   width: 83%;
   margin-inline: auto;
 }
 
 .whack-settlement-button {
+  min-height: 2.75rem;
   min-height: clamp(2.75rem, 13cqi, 3.6rem);
   padding: 0.375rem;
   border: 0;
   border-radius: 5rem;
   font: inherit;
+  font-size: 1rem;
   font-size: clamp(0.85rem, 4.25cqi, 1.2rem);
   font-weight: 750;
   cursor: pointer;
@@ -313,12 +349,12 @@
 
 @media (max-height: 44rem) {
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-logo { width: 4.25rem; }
-  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-title { font-size: clamp(1.15rem, 5cqi, 1.5rem); }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-title { font-size: 1.25rem; font-size: clamp(1.15rem, 5cqi, 1.5rem); }
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-status { font-size: 1rem; }
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-card { padding-block: 0.875rem; }
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-portrait,
-  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: clamp(3.5rem, 20cqi, 4.25rem); }
-  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-score dd { font-size: clamp(2.25rem, 12cqi, 3rem); }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: 4rem; width: clamp(3.5rem, 20cqi, 4.25rem); }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-score dd { font-size: 2.5rem; font-size: clamp(2.25rem, 12cqi, 3rem); }
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="finished"] .whack-settlement-card { min-height: 11.5rem; }
 }
 
@@ -335,7 +371,7 @@
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-card { gap: 0.35rem; padding-block: 0.5rem; }
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-portrait,
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement[data-status="waiting"] .whack-settlement-portrait { width: 2.625rem; }
-  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-badge { width: 1.5rem; font-size: 0.75rem; }
+  .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-badge { width: 1.5rem; height: 1.5rem; font-size: 0.75rem; }
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-player-id { font-size: 0.875rem; }
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-score { margin-top: 0; }
   .whack-sdk:not([data-orientation="landscape"]) .whack-settlement-score dt { font-size: 0.75rem; line-height: 1.2; }
